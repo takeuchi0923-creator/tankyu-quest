@@ -277,7 +277,7 @@ window.renderQ07Materials=function(){
  if(!docs.length)return '<div class="label">LESSON SLIDES</div><h2>授業スライド</h2><p class="muted">現在、QUEST07に登録された授業資料はありません。</p>';
  return '<div class="label">LESSON SLIDES</div><h2>授業資料一覧</h2><div class="materials-list">'+docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':'QUEST 07'} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="parent.openTeachingMaterial(${d.id})">PDFを開く</button></div>`).join('')+'</div>';
 };
-async function openTeachingMaterial(id){const item=teachingMaterialsCache.find(x=>x.id===Number(id));if(!item)return;const url=URL.createObjectURL(item.blob);const a=document.createElement('a');a.href=url;a.download=item.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+async function openTeachingMaterial(id){const item=teachingMaterialsCache.find(x=>x.id===Number(id));if(!item)return;const url=URL.createObjectURL(item.blob);const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);}
 
 async function getPortfolioPdfs(){const db=await portfolioDB();return new Promise((resolve,reject)=>{const req=db.transaction(PORTFOLIO_STORE,'readonly').objectStore(PORTFOLIO_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
 async function addPortfolioPdfs(files,source='マイポートフォリオ'){const list=Array.from(files||[]).filter(f=>f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'));if(!list.length){alert('PDFファイルを選択してください。');return;}const db=await portfolioDB();for(const f of list){await new Promise((resolve,reject)=>{const tx=db.transaction(PORTFOLIO_STORE,'readwrite');tx.objectStore(PORTFOLIO_STORE).add({name:f.name,file:f,date:new Date().toLocaleDateString('ja-JP'),quest:source==='提出BOX'?'QUEST 07':'',source});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}alert('マイポートフォリオに追加しました。');if(typeof render==='function'&&current==='portfolio')render();}
@@ -291,7 +291,22 @@ function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function gallery(){const a=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');return `<h1 class="page-title">みんなの成果</h1><p class="lead">みんなが作成した探究成果のPDFを閲覧できます。</p><div class="materials-list">${a.length?a.map(x=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(x.title||x.name)}</b><small>${esc(x.quest||'')}</small></div><a class="btn secondary" href="${x.url||x.data}" target="_blank" rel="noopener">PDFを開く</a></div>`).join(''):'<p class="empty">現在、公開されているPDFはありません。</p>'}</div>`}
 function filterGallery(b){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const f=b.textContent;document.querySelectorAll('.gallery-card').forEach(c=>c.style.display=f==='すべて'||c.dataset.q===f?'':'none')}
 
-function adminPage(){const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。現在はこの端末内の仮保存です。</p><h3>登録済み授業資料の管理</h3><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">※現在はこのブラウザ内の仮保存です。Google Drive共有連携は別途実装します。</p>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
+function isQuestTabletDevice(){return /iPad|iPhone|iPod|Android/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);}
+function adminPage(){if(isQuestTabletDevice())return `<h1 class="page-title">管理者画面</h1><section class="materials-panel"><h3>管理者機能はPCからご利用ください</h3><p class="materials-note">iPadでは授業資料の閲覧のみ行えます。PDFの登録・差し替え・削除は管理者PCから行ってください。</p></section>`;const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3>
+<div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" accept="application/pdf,.pdf" multiple hidden onchange="addTeachingMaterials(this.files)"></div>
+<p class="materials-note">PCで登録したPDFは共通保管場所へ公開され、各iPadが起動時に自動取得します。iPad側は閲覧のみです。</p>
+<div class="record" style="margin:14px 0;padding:14px">
+<h3>配信先の設定（初回のみ）</h3>
+<div class="materials-toolbar" style="align-items:end">
+<label style="flex:1;min-width:130px">GitHubユーザー名<input id="materialRepoOwner" class="input" value="${esc(materialRepoConfig().owner)}" placeholder="例：username"></label>
+<label style="flex:1;min-width:130px">リポジトリ名<input id="materialRepoName" class="input" value="${esc(materialRepoConfig().repo)}" placeholder="例：tankyu-quest"></label>
+<label style="width:110px">ブランチ<input id="materialRepoBranch" class="input" value="${esc(localStorage.getItem('tq_github_branch')||'main')}" placeholder="main"></label>
+</div>
+<label style="display:block;margin-top:10px">GitHubトークン（このPCのこのタブ内だけで一時使用）<input id="materialGithubToken" class="input" type="password" autocomplete="off" placeholder="github_pat_..."></label>
+<div class="materials-toolbar" style="margin-top:10px"><button class="btn secondary" onclick="saveMaterialRepoSettings()">接続設定を保存</button><button class="btn secondary" onclick="testMaterialRepoConnection()">接続確認</button><button class="btn secondary" onclick="publishAllLocalTeachingMaterials()">このPCに残っている資料を一括公開</button></div>
+<p class="materials-note">GitHubのFine-grained tokenを使用し、対象リポジトリのContents権限をRead and writeに設定してください。トークンはHTMLやiPadには保存しません。GitHub Pages上のPDFは閲覧可能な公開資料になります。個人情報・非公開資料は登録しないでください。</p>
+</div>
+<h3>登録済み授業資料の管理</h3><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}${d.remotePath?' ・ 配信中':' ・ この端末のみ'}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">※現在はこのブラウザ内の仮保存です。Google Drive共有連携は別途実装します。</p>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
 function saveAdminMission(){
  const value=document.getElementById('adminMissionText').value;
  localStorage.setItem('tq_home_mission',value);
@@ -319,31 +334,186 @@ async function materialAdminLogin(){
 }
 function materialAdminLogout(){sessionStorage.removeItem('tq_material_admin');render();}
 function formatFileSize(n){return n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;}
+
+const MATERIAL_REMOTE_FOLDER='tankyu-materials';
+const MATERIAL_MANIFEST_PATH=MATERIAL_REMOTE_FOLDER+'/manifest.json';
+function materialRepoConfig(){
+ const host=location.hostname||'';
+ const pagesHost=host.endsWith('.github.io');
+ const pathParts=(location.pathname||'').split('/').filter(Boolean);
+ return {
+  owner:(localStorage.getItem('tq_github_owner')||(pagesHost?host.split('.')[0]:'takeuchi0923-creator')).trim(),
+  repo:(localStorage.getItem('tq_github_repo')||(pagesHost?(pathParts[0]||''):'tankyu-quest')).trim(),
+  branch:(localStorage.getItem('tq_github_branch')||'main').trim()||'main'
+ };
+}
+function materialGithubToken(){return sessionStorage.getItem('tq_github_token')||'';}
+function saveMaterialRepoSettings(){
+ const owner=(document.getElementById('materialRepoOwner')?.value||'').trim();
+ const repo=(document.getElementById('materialRepoName')?.value||'').trim();
+ const branch=(document.getElementById('materialRepoBranch')?.value||'main').trim()||'main';
+ const token=(document.getElementById('materialGithubToken')?.value||'').trim();
+ if(!owner||!repo){alert('GitHubユーザー名とリポジトリ名を入力してください。');return;}
+ localStorage.setItem('tq_github_owner',owner);
+ localStorage.setItem('tq_github_repo',repo);
+ localStorage.setItem('tq_github_branch',branch);
+ if(token)sessionStorage.setItem('tq_github_token',token);
+ alert('配信先設定を保存しました。トークンはこのタブを閉じると消去されます。');
+}
+function materialGithubApiUrl(path){
+ const c=materialRepoConfig();
+ return 'https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/'+path.split('/').map(encodeURIComponent).join('/');
+}
+async function materialGithubRequest(url,options={}){
+ const token=materialGithubToken();
+ if(!token)throw new Error('GitHubトークンが未入力です。管理者画面で入力してください。');
+ const headers=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},options.headers||{});
+ const res=await fetch(url,Object.assign({},options,{headers}));
+ if(!res.ok){let detail='';try{const j=await res.json();detail=j.message||'';}catch(e){}throw new Error('GitHub通信エラー（'+res.status+'） '+detail);}
+ return res.status===204?null:res.json();
+}
+async function getMaterialManifestForAdmin(){
+ const c=materialRepoConfig();
+ if(!c.owner||!c.repo)throw new Error('GitHubユーザー名・リポジトリ名を先に保存してください。');
+ try{
+  const data=await materialGithubRequest(materialGithubApiUrl(MATERIAL_MANIFEST_PATH)+'?ref='+encodeURIComponent(c.branch));
+  const raw=atob((data.content||'').replace(/\n/g,''));
+  const bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0));
+  return {items:JSON.parse(new TextDecoder().decode(bytes)),sha:data.sha};
+ }catch(e){
+  if(String(e.message).includes('404'))return {items:[],sha:null};
+  throw e;
+ }
+}
+function bytesToBase64(buffer){
+ const bytes=new Uint8Array(buffer);let binary='';
+ const chunk=0x8000;
+ for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode.apply(null,bytes.subarray(i,Math.min(i+chunk,bytes.length)));
+ return btoa(binary);
+}
+async function putMaterialGithubFile(path,base64,message,sha){
+ const c=materialRepoConfig();
+ const body={message,content:base64,branch:c.branch};
+ if(sha)body.sha=sha;
+ return materialGithubRequest(materialGithubApiUrl(path),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+}
+async function publishMaterialFiles(files,quest){
+ const c=materialRepoConfig();
+ if(!c.owner||!c.repo)throw new Error('先にGitHubの配信先設定を保存してください。');
+ if(!materialGithubToken())throw new Error('GitHubトークンを入力して「接続設定を保存」してください。');
+ const manifest=await getMaterialManifestForAdmin();
+ const items=manifest.items.slice();
+ for(const file of files){
+  const safeName=file.name.replace(/[\\\/:*?"<>|#%{}[\]^`]/g,'_').replace(/\s+/g,'_');
+  const unique=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7)+'_'+safeName;
+  const path=MATERIAL_REMOTE_FOLDER+'/'+unique;
+  const base64=bytesToBase64(await file.arrayBuffer());
+  await putMaterialGithubFile(path,base64,'授業資料を追加: '+file.name,null);
+  items.push({id:unique,name:file.name,quest:Number(quest)||0,path,bytes:file.size,sizeLabel:formatFileSize(file.size),updatedAt:new Date().toISOString()});
+ }
+ const json=JSON.stringify(items,null,2);
+ const manifestB64=bytesToBase64(new TextEncoder().encode(json));
+ await putMaterialGithubFile(MATERIAL_MANIFEST_PATH,manifestB64,'授業資料一覧を更新',manifest.sha);
+ return items;
+}
+async function testMaterialRepoConnection(){
+ try{
+  const owner=(document.getElementById('materialRepoOwner')?.value||'').trim();
+  const repo=(document.getElementById('materialRepoName')?.value||'').trim();
+  const branch=(document.getElementById('materialRepoBranch')?.value||'main').trim()||'main';
+  const token=(document.getElementById('materialGithubToken')?.value||'').trim();
+  if(!owner||!repo)throw new Error('GitHubユーザー名とリポジトリ名を入力してください。');
+  localStorage.setItem('tq_github_owner',owner);
+  localStorage.setItem('tq_github_repo',repo);
+  localStorage.setItem('tq_github_branch',branch);
+  if(token)sessionStorage.setItem('tq_github_token',token);
+  const m=await getMaterialManifestForAdmin();
+  alert('接続できました。現在、配信資料は'+m.items.length+'件です。');
+ }catch(e){alert('接続できませんでした。\n'+e.message);}
+}
+async function refreshTeachingMaterialsFromServer(){
+ try{
+  const manifestUrl=new URL('./'+MATERIAL_MANIFEST_PATH,location.href);
+  manifestUrl.searchParams.set('v',String(Date.now()));
+  const res=await fetch(manifestUrl.toString(),{cache:'no-store'});
+  if(!res.ok){if(res.status!==404)console.warn('授業資料一覧を取得できません',res.status);return;}
+  const manifest=await res.json();
+  const entries=Array.isArray(manifest)?manifest:[];
+  const db=await portfolioDB();
+  const existing=await getTeachingMaterials();
+  const keepPaths=new Set(entries.map(x=>x.path));
+  for(const old of existing.filter(x=>x.remotePath&&!keepPaths.has(x.remotePath))){
+   await new Promise((resolve,reject)=>{const tx=db.transaction(MATERIAL_STORE,'readwrite');tx.objectStore(MATERIAL_STORE).delete(old.id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  }
+  for(const entry of entries){
+   if(!entry.path||!entry.name)continue;
+   const old=existing.find(x=>x.remotePath===entry.path);
+   if(old&&old.remoteUpdatedAt===entry.updatedAt&&old.blob)continue;
+   const pdfUrl=new URL('./'+entry.path,location.href);
+   pdfUrl.searchParams.set('v',String(entry.updatedAt||''));
+   const pdfRes=await fetch(pdfUrl.toString(),{cache:'no-store'});
+   if(!pdfRes.ok)throw new Error('PDFを取得できません: '+entry.name);
+   const blob=await pdfRes.blob();
+   const record={name:entry.name,type:'application/pdf',blob,quest:Number(entry.quest)||0,bytes:entry.bytes||blob.size,sizeLabel:entry.sizeLabel||formatFileSize(blob.size),addedAt:entry.updatedAt||new Date().toISOString(),remotePath:entry.path,remoteId:entry.id,remoteUpdatedAt:entry.updatedAt||''};
+   await new Promise((resolve,reject)=>{const tx=db.transaction(MATERIAL_STORE,'readwrite');const store=tx.objectStore(MATERIAL_STORE);if(old){record.id=old.id;store.put(record);}else store.add(record);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  }
+  teachingMaterialsCache=await getTeachingMaterials();
+ }catch(e){console.warn('授業資料の同期に失敗しました。端末内の保存済み資料を表示します。',e);}
+}
 async function addTeachingMaterials(files,forcedQuest){
- if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ登録できます。');return;}
+ if(isQuestTabletDevice()||sessionStorage.getItem('tq_material_admin')!=='1'){alert('授業資料の登録は管理者PCから行ってください。');return;}
  const selected=Array.from(files||[]).filter(f=>f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'));
  if(!selected.length){alert('PDFファイルを選択してください。');return;}
  const quest=Number(forcedQuest!==undefined?forcedQuest:(document.getElementById('materialQuest')?.value||0));
  try{
-  const db=await portfolioDB();
-  for(const file of selected){
-   await new Promise((resolve,reject)=>{
-    const tx=db.transaction(MATERIAL_STORE,'readwrite');
-    tx.objectStore(MATERIAL_STORE).add({name:file.name,type:file.type||'application/pdf',blob:file,quest,bytes:file.size,sizeLabel:formatFileSize(file.size),addedAt:new Date().toISOString()});
-    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
-   });
-  }
-  teachingMaterialsCache=await getTeachingMaterials();
-  alert(`${selected.length}件の授業資料を登録しました。`);
+  await publishMaterialFiles(selected,quest);
+  await refreshTeachingMaterialsFromServer();
+  alert(selected.length+'件の授業資料を共通保管場所に公開しました。各iPadは次回起動時に取得します。');
   render();
- }catch(e){console.error(e);alert('授業資料を保存できませんでした。端末の空き容量またはブラウザの保存制限をご確認ください。');}
+ }catch(e){console.error(e);alert('資料を公開できませんでした。\n'+e.message);}
+}
+async function publishAllLocalTeachingMaterials(){
+ if(isQuestTabletDevice()||sessionStorage.getItem('tq_material_admin')!=='1')return;
+ const local=(teachingMaterialsCache||[]).filter(x=>!x.remotePath&&x.blob);
+ if(!local.length){alert('このPCだけに保存されている未公開資料はありません。');return;}
+ if(!confirm('このPC内の未公開資料 '+local.length+' 件をGitHub Pagesで公開します。続けますか？'))return;
+ try{
+  const groups={};
+  local.forEach(x=>{const q=Number(x.quest)||0;(groups[q]||(groups[q]=[])).push(x);});
+  for(const q of Object.keys(groups)){
+   const group=groups[q];
+   await publishMaterialFiles(group.map(x=>new File([x.blob],x.name,{type:'application/pdf'})),Number(q));
+  }
+  await refreshTeachingMaterialsFromServer();
+  alert('既存資料を公開しました。');
+  render();
+ }catch(e){alert('一括公開に失敗しました。\n'+e.message);}
 }
 async function deleteTeachingMaterial(id){
- if(sessionStorage.getItem('tq_material_admin')!=='1')return;
- if(!confirm('この資料を削除しますか？'))return;
- try{const db=await portfolioDB();await new Promise((resolve,reject)=>{const tx=db.transaction(MATERIAL_STORE,'readwrite');tx.objectStore(MATERIAL_STORE).delete(Number(id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});teachingMaterialsCache=await getTeachingMaterials();render();}
- catch(e){console.error(e);alert('資料を削除できませんでした。');}
+ if(isQuestTabletDevice()||sessionStorage.getItem('tq_material_admin')!=='1')return;
+ const item=teachingMaterialsCache.find(x=>x.id===Number(id));
+ if(!item||!confirm('この資料を削除しますか？'))return;
+ try{
+  if(item.remotePath){
+   const manifest=await getMaterialManifestForAdmin();
+   const next=manifest.items.filter(x=>x.path!==item.remotePath);
+   const json=JSON.stringify(next,null,2);
+   const b64=bytesToBase64(new TextEncoder().encode(json));
+   await putMaterialGithubFile(MATERIAL_MANIFEST_PATH,b64,'授業資料を一覧から削除',manifest.sha);
+   try{
+    const file=await materialGithubRequest(materialGithubApiUrl(item.remotePath)+'?ref='+encodeURIComponent(materialRepoConfig().branch));
+    await materialGithubRequest(materialGithubApiUrl(item.remotePath),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'授業資料を削除: '+item.name,sha:file.sha,branch:materialRepoConfig().branch})});
+   }catch(e){console.warn('一覧からは削除しましたがPDFファイルの削除に失敗しました',e);}
+   await refreshTeachingMaterialsFromServer();
+  }else{
+   const db=await portfolioDB();
+   await new Promise((resolve,reject)=>{const tx=db.transaction(MATERIAL_STORE,'readwrite');tx.objectStore(MATERIAL_STORE).delete(Number(id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+   teachingMaterialsCache=await getTeachingMaterials();
+  }
+  render();
+ }catch(e){console.error(e);alert('資料を削除できませんでした。\n'+e.message);}
 }
 
-function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});initializeTeachingMaterials().then(()=>render()).catch(e=>{console.error('授業資料の初期化に失敗しました',e);render();});
+
+function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});initializeTeachingMaterials().then(()=>refreshTeachingMaterialsFromServer()).then(()=>render()).catch(e=>{console.error('授業資料の初期化に失敗しました',e);render();});
 </script></body></html>
