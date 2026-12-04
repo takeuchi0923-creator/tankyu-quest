@@ -240,24 +240,76 @@ function detail(i){
  const q=quests[i];
  return `<div class="row" style="margin-bottom:15px"><button class="btn secondary" onclick="go('home')">← ホームへ戻る</button><span class="eyebrow" style="color:var(--teal)">QUEST ${String(i+1).padStart(2,'0')} ${q.main?'｜ MAIN QUEST':''}</span></div><section class="quest-detail-head"><div class="eyebrow">QUEST ${String(i+1).padStart(2,'0')} ${q.main?'／ MAIN QUEST':''}</div><h2>${q.title}</h2><div>${q.sub}</div></section><div class="detail-cols"><section class="panel"><h3>このクエストについて</h3><p style="font-size:14px;line-height:1.9">${q.desc}</p><h3 style="margin-top:24px">MISSION｜取り組むこと</h3>${q.steps.map((s,n)=>`<label class="mission"><input type="checkbox"> <span>${n+1}. ${s}</span></label>`).join('')}<h3 style="margin-top:24px">毎時間の活動記録</h3><p class="muted">各授業のフォームから、その時間に考えたこと・気づき・次に取り組むことを提出します。</p><button class="btn" onclick="alert('GoogleフォームのURLは、実際のフォーム作成後に設定します。')">📝 今日の活動をフォームで提出</button></section><aside class="panel"><h3>授業資料・提出</h3><div class="filebox">📄 教員が用意した授業資料（PDF）<br><span class="muted">資料リンクは運用開始前に設定します。</span></div><div style="height:12px"></div><div class="filebox">📝 毎時間の活動記録フォーム<br><span class="muted">学校Googleアカウントで提出する想定です。</span></div>${q.deliver?`<h3 style="margin-top:22px">最終成果物</h3><p style="font-size:13px;line-height:1.8">${q.deliver}</p>`:''}<h3 style="margin-top:22px">ポートフォリオに残す</h3><p class="muted">毎時間の活動記録に加え、活動の振り返りや成果物を記録します。</p><button class="btn secondary" onclick="go('portfolio')">ポートフォリオを見る</button></aside></div>${renderQuestMaterials(i+1)}`;
 }
-
-// GitHub Pages shared materials: same static relative-path pattern as HokeGo.
-const PUBLIC_TEACHING_MATERIALS = [];
-function publicMaterialUrl(path){return new URL(path,document.baseURI).href;}
-function publicMaterialRows(items){
- return items.length?items.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`}</small></div><a class="btn secondary" href="${publicMaterialUrl(d.path)}" target="_blank" rel="noopener">PDFを開く</a></div>`).join(''):'<p class="materials-note">登録された授業資料はありません。</p>';
-}
-
 function renderQuestMaterials(questId){
- const docs=PUBLIC_TEACHING_MATERIALS.filter(d=>d.quest===questId);
- return `<section class="panel quest-materials-panel" style="margin-top:20px"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">📚 QUEST ${String(questId).padStart(2,'0')} 授業資料</h3></div><p class="muted" style="font-size:13px">このクエストに関連する授業資料です。</p><div class="materials-list">${publicMaterialRows(docs)}</div></section>`;
+ const admin=sessionStorage.getItem('tq_material_admin')==='1';
+ const docs=(teachingMaterialsCache||[]).filter(d=>d.quest===questId);
+ return `<section class="panel quest-materials-panel" style="margin-top:20px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">📚 QUEST ${String(questId).padStart(2,'0')} 授業資料</h3>${admin?'<span class="admin-badge">管理者モード</span>':''}</div>
+  <p class="muted" style="font-size:13px">このクエストに関連する授業資料です。</p>
+  ${admin?`<div class="materials-toolbar"><label class="btn primary" for="questFiles${questId}">＋ 資料をアップロード</label><input id="questFiles${questId}" type="file" multiple style="display:none" onchange="addTeachingMaterials(this.files,${questId})"></div>`:''}
+  <div class="materials-list">${docs.length?docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="openTeachingMaterial(${d.id})">ダウンロード</button>${admin?`<button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button>`:''}</div>`).join(''):'<p class="materials-note">このクエストに登録された資料はありません。</p>'}</div>
+ </section>`;
 }
 
 const PORTFOLIO_DB='tankyuQuestPortfolioDB',PORTFOLIO_STORE='pdfs',MATERIAL_STORE='teachingMaterials';
 function portfolioDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(PORTFOLIO_DB,2);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(PORTFOLIO_STORE))req.result.createObjectStore(PORTFOLIO_STORE,{keyPath:'id',autoIncrement:true});if(!req.result.objectStoreNames.contains(MATERIAL_STORE))req.result.createObjectStore(MATERIAL_STORE,{keyPath:'id',autoIncrement:true});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 let teachingMaterialsCache=[];
 async function getTeachingMaterials(){const db=await portfolioDB();return new Promise((resolve,reject)=>{const req=db.transaction(MATERIAL_STORE,'readonly').objectStore(MATERIAL_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
+
+async function importPublishedMaterialsIntoDevice(){
+ const published=window.__TQ_PUBLISHED_MATERIALS__;
+ if(!Array.isArray(published)||!published.length)return;
+ const db=await portfolioDB();
+ const current=await getTeachingMaterials();
+ const byPath=new Map(current.filter(x=>x.publishedKey).map(x=>[x.publishedKey,x]));
+ for(const item of published){
+  if(!item||!item.key||!item.data)continue;
+  const old=byPath.get(item.key);
+  if(old&&old.publishedVersion===item.version)continue;
+  const raw=atob(item.data);const bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  const blob=new Blob([bytes],{type:'application/pdf'});
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(MATERIAL_STORE,'readwrite');const store=tx.objectStore(MATERIAL_STORE);
+   const record={name:item.name,type:'application/pdf',blob,quest:Number(item.quest)||0,bytes:blob.size,sizeLabel:formatFileSize(blob.size),addedAt:item.version,publishedKey:item.key,publishedVersion:item.version};
+   if(old){record.id=old.id;store.put(record);}else store.add(record);
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+ }
+ teachingMaterialsCache=await getTeachingMaterials();
+}
+function fileToBase64(blob){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>{const result=String(reader.result||'');resolve(result.split(',')[1]||'');};
+  reader.onerror=()=>reject(reader.error||new Error('PDFの読み込みに失敗しました。'));
+  reader.readAsDataURL(blob);
+ });
+}
+async function exportPublishedQuestApp(){
+ if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者ログインが必要です。');return;}
+ try{
+  const docs=await getTeachingMaterials();
+  if(!docs.length){alert('公開する授業資料がありません。');return;}
+  const items=[];
+  for(const d of docs){
+   if(!d.blob)continue;
+   items.push({key:'q'+(Number(d.quest)||0)+'_'+d.name, name:d.name, quest:Number(d.quest)||0, version:String(d.addedAt||d.blob.size), data:await fileToBase64(d.blob)});
+  }
+  const safeJson=JSON.stringify(items).replace(/</g,'\\\\u003c');
+  const payload='<scr'+'ipt>window.__TQ_PUBLISHED_MATERIALS__='+safeJson+';</scr'+'ipt>';
+  let output=document.documentElement.outerHTML;
+  if(!output.includes('</head>'))throw new Error('HTMLのhead領域が見つかりません。');
+  output=output.replace('</head>',payload+'</head>');
+  const blob=new Blob(['<!DOCTYPE html>\n',output],{type:'text/html;charset=utf-8'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download='index.html';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+  alert('公開用 index.html を作成しました。次に、このファイルをGitHub Pagesのリポジトリにアップロードしてください。生徒側で共有ファイルを読み込む必要はありません。');
+ }catch(e){console.error(e);alert('公開用アプリを作成できませんでした。\\n'+e.message);}
+}
 async function initializeTeachingMaterials(){
+ await importPublishedMaterialsIntoDevice();
  const db=await portfolioDB();
  const existing=await new Promise((resolve,reject)=>{const req=db.transaction(MATERIAL_STORE,'readonly').objectStore(MATERIAL_STORE).count();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
  if(existing===0){
@@ -275,9 +327,9 @@ async function initializeTeachingMaterials(){
  teachingMaterialsCache=await getTeachingMaterials();
 }
 window.renderQ07Materials=function(){
- const docs=PUBLIC_TEACHING_MATERIALS.filter(d=>d.quest===7);
+ const docs=(teachingMaterialsCache||[]).filter(d=>d.quest===7);
  if(!docs.length)return '<div class="label">LESSON SLIDES</div><h2>授業スライド</h2><p class="muted">現在、QUEST07に登録された授業資料はありません。</p>';
- return '<div class="label">LESSON SLIDES</div><h2>授業資料一覧</h2><div class="materials-list">'+publicMaterialRows(docs)+'</div>';
+ return '<div class="label">LESSON SLIDES</div><h2>授業資料一覧</h2><div class="materials-list">'+docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':'QUEST 07'} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="parent.openTeachingMaterial(${d.id})">PDFを開く</button></div>`).join('')+'</div>';
 };
 async function openTeachingMaterial(id){const item=teachingMaterialsCache.find(x=>x.id===Number(id));if(!item)return;const url=URL.createObjectURL(item.blob);const a=document.createElement('a');a.href=url;a.download=item.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 
@@ -293,15 +345,14 @@ function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function gallery(){const a=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');return `<h1 class="page-title">みんなの成果</h1><p class="lead">みんなが作成した探究成果のPDFを閲覧できます。</p><div class="materials-list">${a.length?a.map(x=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(x.title||x.name)}</b><small>${esc(x.quest||'')}</small></div><a class="btn secondary" href="${x.url||x.data}" target="_blank" rel="noopener">PDFを開く</a></div>`).join(''):'<p class="empty">現在、公開されているPDFはありません。</p>'}</div>`}
 function filterGallery(b){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const f=b.textContent;document.querySelectorAll('.gallery-card').forEach(c=>c.style.display=f==='すべて'||c.dataset.q===f?'':'none')}
 
-function adminPage(){const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。現在はこの端末内の仮保存です。</p><h3>GitHub公開用ファイルの作成</h3><p class="materials-note">この端末に登録したPDFと、PDF一覧を反映したindex.htmlをZIPにまとめます。ZIPを展開し、index.htmlとmaterialsフォルダをGitHubリポジトリの同じ階層にアップロードしてください。生徒側の取り込み操作は不要です。</p><button class="btn primary" onclick="exportGitHubMaterialsPackage()">GitHub公開用ZIPを書き出す</button><h3>登録済み授業資料の管理</h3><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">※現在はこのブラウザ内の仮保存です。Google Drive共有連携は別途実装します。</p>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
+function adminPage(){const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。現在はこの端末内の仮保存です。</p><h3>登録済み授業資料の管理</h3><div class="materials-toolbar"><button class="btn primary" onclick="exportPublishedQuestApp()">公開用アプリを書き出す</button></div><p class="materials-note">PDFを追加・削除した後、このボタンでPDFを組み込んだ公開用 index.html を作成します。先生がそのファイルをGitHub Pagesへ一度アップロードすれば、生徒側の個別操作は不要です。</p><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">※現在はこのブラウザ内の仮保存です。Google Drive共有連携は別途実装します。</p>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
 function saveAdminMission(){
  const value=document.getElementById('adminMissionText').value;
  localStorage.setItem('tq_home_mission',value);
  alert('保存しました。ホーム画面に反映されます。');
 }
 function addGalleryPdfs(files){const a=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');Array.from(files||[]).forEach(f=>{if(f.type!=='application/pdf')return;const r=new FileReader();r.onload=()=>{a.push({name:f.name,title:f.name,quest:'',data:r.result});localStorage.setItem('tq_gallery_pdfs',JSON.stringify(a));render()};r.readAsDataURL(f)})}
-function materials(){const docs=PUBLIC_TEACHING_MATERIALS;return `<h1 class="page-title">授業資料ライブラリー</h1><p class="lead">授業で使用する資料を確認できます。</p><section class="materials-panel"><h2>授業資料</h2><div class="materials-list">${publicMaterialRows(docs)}</div></section>`}
-
+function materials(){const docs=teachingMaterialsCache||[];return `<h1 class="page-title">授業資料ライブラリー</h1><p class="lead">授業で使用する資料を確認できます。</p><section class="materials-panel"><h2>授業資料</h2><div class="materials-list">${docs.length?docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="openTeachingMaterial(${d.id})">開く</button></div>`).join(''):'<p class="empty">授業資料はまだ登録されていません。</p>'}</div></section>`}
 async function materialHash(s){
  const bytes=new TextEncoder().encode(s);
  const digest=await crypto.subtle.digest('SHA-256',bytes);
@@ -322,42 +373,6 @@ async function materialAdminLogin(){
 }
 function materialAdminLogout(){sessionStorage.removeItem('tq_material_admin');render();}
 function formatFileSize(n){return n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;}
-
-function tqCrc32(bytes){let c=0xffffffff;for(let i=0;i<bytes.length;i++){c^=bytes[i];for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;}
-function tqU16(n){return [n&255,(n>>>8)&255];}function tqU32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];}
-function tqJoin(parts){let n=parts.reduce((a,b)=>a+b.length,0),o=new Uint8Array(n),p=0;for(const b of parts){o.set(b,p);p+=b.length;}return o;}
-function tqZip(files){
- const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;
- for(const f of files){
-  const name=enc.encode(f.name),data=f.bytes,crc=tqCrc32(data);
-  const lh=new Uint8Array(30+name.length),lv=new DataView(lh.buffer);
-  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0,true);lv.setUint16(8,0,true);
-  lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);lh.set(name,30);
-  locals.push(tqJoin([lh,data]));
-  const ch=new Uint8Array(46+name.length),cv=new DataView(ch.buffer);
-  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0,true);cv.setUint16(10,0,true);
-  cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);
-  cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);ch.set(name,46);
-  centrals.push(ch);offset+=30+name.length+data.length;
- }
- const cd=tqJoin(centrals),body=tqJoin(locals),end=new Uint8Array(22),ev=new DataView(end.buffer);
- ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,cd.length,true);ev.setUint32(16,body.length,true);
- return tqJoin([body,cd,end]);
-}
-async function exportGitHubMaterialsPackage(){
- if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ実行できます。');return;}
- try{const docs=await getTeachingMaterials();if(!docs.length){alert('先に授業資料を登録してください。');return;}
- const manifest=docs.map((d,i)=>({id:'material-'+(i+1),name:d.name,quest:Number(d.quest)||0,path:'materials/'+String(d.name||'document.pdf').replace(/[\\\\/:*?"<>|]/g,'_')}));
- const declaration='const PUBLIC_TEACHING_MATERIALS = '+JSON.stringify(manifest,null,2)+';';
- let html=document.documentElement.outerHTML;html=html.replace('const PUBLIC_TEACHING_MATERIALS = [];',declaration);
- if(html.includes('const PUBLIC_TEACHING_MATERIALS = [];'))throw new Error('資料一覧の設定箇所を更新できませんでした。');
- const files=[{name:'index.html',bytes:new TextEncoder().encode('<!DOCTYPE html>\\n'+html)}];
- for(let i=0;i<docs.length;i++){const d=docs[i],name=String(d.name||('document-'+i+'.pdf')).replace(/[\\\\/:*?"<>|]/g,'_');files.push({name:'materials/'+name,bytes:new Uint8Array(await d.blob.arrayBuffer())});}
- const blob=new Blob([tqZip(files)],{type:'application/zip'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='探究Quest_GitHub公開セット.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- alert('公開セットを作成しました。\\nindex.html 1件、PDF '+docs.length+'件をZIPにまとめました。\\nZIPを展開して、index.htmlとmaterialsフォルダをGitHubにアップロードしてください。');
- }catch(e){console.error(e);alert('公開セットを作成できませんでした。\\n'+(e.message||e));}
-}
-
 async function addTeachingMaterials(files,forcedQuest){
  if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ登録できます。');return;}
  const selected=Array.from(files||[]).filter(f=>f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'));
