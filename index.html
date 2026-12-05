@@ -251,9 +251,11 @@ function renderQuestMaterials(questId){
  </section>`;
 }
 
-const PORTFOLIO_DB='tankyuQuestPortfolioDB',PORTFOLIO_STORE='pdfs',MATERIAL_STORE='teachingMaterials';
-function portfolioDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(PORTFOLIO_DB,2);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(PORTFOLIO_STORE))req.result.createObjectStore(PORTFOLIO_STORE,{keyPath:'id',autoIncrement:true});if(!req.result.objectStoreNames.contains(MATERIAL_STORE))req.result.createObjectStore(MATERIAL_STORE,{keyPath:'id',autoIncrement:true});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+const PORTFOLIO_DB='tankyuQuestPortfolioDB',PORTFOLIO_STORE='pdfs',MATERIAL_STORE='teachingMaterials',GALLERY_STORE='galleryPdfs';
+function portfolioDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(PORTFOLIO_DB,3);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(PORTFOLIO_STORE))req.result.createObjectStore(PORTFOLIO_STORE,{keyPath:'id',autoIncrement:true});if(!req.result.objectStoreNames.contains(MATERIAL_STORE))req.result.createObjectStore(MATERIAL_STORE,{keyPath:'id',autoIncrement:true});if(!req.result.objectStoreNames.contains(GALLERY_STORE))req.result.createObjectStore(GALLERY_STORE,{keyPath:'id',autoIncrement:true});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 let teachingMaterialsCache=[];
+let galleryPdfsCache=[];
+async function getGalleryPdfs(){const db=await portfolioDB();return new Promise((resolve,reject)=>{const req=db.transaction(GALLERY_STORE,'readonly').objectStore(GALLERY_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
 async function getTeachingMaterials(){const db=await portfolioDB();return new Promise((resolve,reject)=>{const req=db.transaction(MATERIAL_STORE,'readonly').objectStore(MATERIAL_STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
 
 async function importPublishedMaterialsIntoDevice(){
@@ -282,89 +284,128 @@ function fileToBase64(blob){
  return new Promise((resolve,reject)=>{
   const reader=new FileReader();
   reader.onload=()=>{const result=String(reader.result||'');resolve(result.split(',')[1]||'');};
-  reader.onerror=()=>reject(reader.error||new Error('PDFの読み込みに失敗しました。'));
+  reader.onerror=()=>reject(reader.error||new Error('ファイルの読み込みに失敗しました。'));
   reader.readAsDataURL(blob);
  });
 }
-async function buildTeachingMaterialsPackage(){
- const docs=await getTeachingMaterials();
- const items=[];
- for(const d of docs){
-  if(!d.blob)continue;
-  const data=await fileToBase64(d.blob);
-  const bytes=await d.blob.arrayBuffer();
-  const digest=await crypto.subtle.digest('SHA-256',bytes);
-  const hash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
-  items.push({key:'q'+(Number(d.quest)||0)+'_'+d.name,name:d.name,quest:Number(d.quest)||0,version:hash,mime:'application/pdf',size:d.blob.size,data});
- }
- return {format:'tankyu-quest-materials',version:1,generatedAt:new Date().toISOString(),materials:items};
+async function sha256Blob(blob){
+ const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+ return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
-function downloadJsonFile(data,filename){
- const blob=new Blob([JSON.stringify(data)],{type:'application/json;charset=utf-8'});
- const url=URL.createObjectURL(blob);const a=document.createElement('a');
- a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),120000);
- return blob.size;
+function safeAssetName(prefix,hash){return prefix+'_'+hash.slice(0,24)+'.pdf';}
+function crc32(bytes){
+ let c=0xffffffff;
+ for(let i=0;i<bytes.length;i++){c^=bytes[i];for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}
+ return (c^0xffffffff)>>>0;
+}
+function zipStored(files){
+ const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;
+ const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+ for(const file of files){
+  const name=enc.encode(file.name),data=file.data instanceof Uint8Array?file.data:new Uint8Array(file.data),crc=crc32(data);
+  const local=new Uint8Array(30+name.length);let v=new DataView(local.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x0800,true);v.setUint16(8,0,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,name.length,true);v.setUint16(28,0,true);local.set(name,30);
+  locals.push(local,data);
+  const central=new Uint8Array(46+name.length);v=new DataView(central.buffer);
+  v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(8,0x0800,true);v.setUint16(10,0,true);v.setUint32(16,crc,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);v.setUint16(28,name.length,true);v.setUint16(30,0,true);v.setUint16(32,0,true);v.setUint16(34,0,true);v.setUint16(36,0,true);v.setUint32(38,0,true);v.setUint32(42,offset,true);central.set(name,46);centrals.push(central);offset+=local.length+data.length;
+ }
+ const centralSize=centrals.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
+ return new Blob([...locals,...centrals,end],{type:'application/zip'});
+}
+function downloadBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),180000);}
+async function buildPublishPackage(){
+ const docs=(await getTeachingMaterials()).filter(d=>d.blob),gallery=(await getGalleryPdfs()).filter(d=>d.blob);
+ const files=[],materials=[],galleryItems=[],seen=new Set();
+ for(const d of docs){const hash=await sha256Blob(d.blob),asset=safeAssetName('material',hash);materials.push({key:'q'+(Number(d.quest)||0)+'_'+hash.slice(0,16),name:d.name,quest:Number(d.quest)||0,version:hash,mime:d.type||'application/pdf',size:d.blob.size,url:asset});if(!seen.has(asset)){files.push({name:asset,data:new Uint8Array(await d.blob.arrayBuffer())});seen.add(asset);}}
+ for(const d of gallery){const hash=await sha256Blob(d.blob),asset=safeAssetName('gallery',hash);galleryItems.push({key:'gallery_'+hash.slice(0,16),title:d.title||d.name,name:d.name,quest:d.quest||'',version:hash,mime:d.type||'application/pdf',size:d.blob.size,url:asset});if(!seen.has(asset)){files.push({name:asset,data:new Uint8Array(await d.blob.arrayBuffer())});seen.add(asset);}}
+ const materialManifest={format:'tankyu-quest-materials',version:2,generatedAt:new Date().toISOString(),materials};
+ const galleryManifest={format:'tankyu-quest-gallery',version:1,generatedAt:new Date().toISOString(),items:galleryItems};
+ const enc=new TextEncoder();
+ files.unshift({name:'gallery.json',data:enc.encode(JSON.stringify(galleryManifest,null,2))});
+ files.unshift({name:'materials.json',data:enc.encode(JSON.stringify(materialManifest,null,2))});
+ files.unshift({name:'UPLOAD_GUIDE.txt',data:enc.encode('探究 Quest 配信用ファイル\n\n1. このZIPをPCで展開します。\n2. materials.json、gallery.json、material_*.pdf、gallery_*.pdf をGitHubリポジトリ直下へアップロードします。\n3. ZIPファイル自体はGitHubへアップロードしません。\n4. PDFは1ファイルずつ独立しています。GitHubブラウザ画面の上限は1ファイル25MBです。25MBを超えるPDFはGitHub Desktop等のGitクライアントで登録してください（100MB以上は通常のGitでも登録できません）。\n5. index.html は通常、教材・成果の更新だけなら変更不要です。\n\nこのZIPは配信用セットです。Google Drive用バックアップとは別に保管してください。')});
+ return {blob:zipStored(files),materials:materials.length,gallery:galleryItems.length,assets:files.length-3,largest:files.filter(f=>f.name.endsWith('.pdf')).reduce((m,f)=>Math.max(m,f.data.length),0)};
+}
+async function buildDriveBackup(){
+ const docs=(await getTeachingMaterials()).filter(d=>d.blob),gallery=(await getGalleryPdfs()).filter(d=>d.blob),materials=[],galleryItems=[];
+ for(const d of docs){const data=await fileToBase64(d.blob),hash=await sha256Blob(d.blob);materials.push({key:'q'+(Number(d.quest)||0)+'_'+d.name,name:d.name,quest:Number(d.quest)||0,version:hash,mime:d.type||'application/pdf',size:d.blob.size,data});}
+ for(const d of gallery){const data=await fileToBase64(d.blob),hash=await sha256Blob(d.blob);galleryItems.push({key:'gallery_'+hash.slice(0,16),name:d.name,title:d.title||d.name,quest:d.quest||'',version:hash,mime:d.type||'application/pdf',size:d.blob.size,data});}
+ return {format:'tankyu-quest-backup',version:2,generatedAt:new Date().toISOString(),materials,gallery:galleryItems};
 }
 async function downloadTeachingMaterialsPackage(filename){
  if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者ログインが必要です。');return;}
  try{
-  const pack=await buildTeachingMaterialsPackage();
-  if(!pack.materials.length){alert('書き出す授業資料がありません。');return;}
-  const size=downloadJsonFile(pack,filename);
-  if(filename==='materials.json')alert('GitHub配信用データを作成しました。\nこの materials.json をGitHubリポジトリ直下へアップロードしてください。\nPDFの更新だけなら index.html は変更不要です。');
-  else alert('Google Drive用バックアップを作成しました。\n共有Google Driveに materials-backup.json として保管してください。\n資料 '+pack.materials.length+'件／約 '+(size/1024/1024).toFixed(1)+'MB');
+  if(filename==='materials-backup.json'){
+   const pack=await buildDriveBackup();if(!pack.materials.length&&!pack.gallery.length){alert('バックアップする資料・成果がありません。');return;}
+   const blob=new Blob([JSON.stringify(pack)],{type:'application/json;charset=utf-8'});downloadBlob(blob,filename);
+   alert('Google Drive用バックアップを作成しました。\n授業資料 '+pack.materials.length+'件／みんなの成果 '+pack.gallery.length+'件\n共有Google Driveに materials-backup.json として保管してください。');
+  }else{
+   const pack=await buildPublishPackage();if(!pack.materials&&!pack.gallery){alert('配信する授業資料・成果がありません。');return;}
+   downloadBlob(pack.blob,'tankyu-quest-publish.zip');
+   alert('GitHub配信用セットを作成しました。\n授業資料 '+pack.materials+'件／みんなの成果 '+pack.gallery+'件\nZIPをPCで展開し、中のJSONとPDFファイルをGitHubリポジトリ直下へアップロードしてください。ZIP自体はアップロードしません。\n最大のPDF：'+formatFileSize(pack.largest)+'（25MBを超える場合はGitHub Desktop等が必要です）。');
+  }
  }catch(e){console.error(e);alert('データを書き出せませんでした。\n'+e.message);}
 }
 function decodeTeachingMaterial(item){
  if(!item||!item.name||typeof item.data!=='string')throw new Error('バックアップ内のPDF情報が不正です。');
- const raw=atob(item.data);const bytes=new Uint8Array(raw.length);
- for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
- return {name:String(item.name),type:'application/pdf',blob:new Blob([bytes],{type:'application/pdf'}),quest:Number(item.quest)||0,bytes:bytes.length,sizeLabel:formatFileSize(bytes.length),addedAt:item.version||new Date().toISOString(),publishedKey:item.key||('q'+(Number(item.quest)||0)+'_'+item.name),publishedVersion:item.version||''};
+ const raw=atob(item.data),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ return {name:String(item.name),type:'application/pdf',blob:new Blob([bytes],{type:'application/pdf'}),quest:Number(item.quest)||0,bytes:bytes.length,sizeLabel:formatFileSize(bytes.length),addedAt:item.version||new Date().toISOString(),publishedKey:item.key||'',publishedVersion:item.version||''};
+}
+async function decodeManifestAsset(item,manifestUrl,prefix){
+ if(!item||!item.name||!item.url||!item.version)throw new Error('配信マニフェストの項目が不正です。');
+ const assetUrl=new URL(item.url,manifestUrl);if(assetUrl.origin!==location.origin)throw new Error('配信ファイルの保存先が異なるドメインです。');
+ const response=await fetch(assetUrl.href,{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw new Error('ファイルを取得できません：'+item.name+'（HTTP '+response.status+'）');
+ const blob=await response.blob();if(item.size&&blob.size!==Number(item.size))throw new Error('ファイル容量が一致しません：'+item.name);
+ const hash=await sha256Blob(blob);if(hash!==item.version)throw new Error('ファイル検証に失敗しました：'+item.name);
+ return {name:String(item.name),title:String(item.title||item.name),type:item.mime||'application/pdf',blob,quest:prefix==='material'?(Number(item.quest)||0):(item.quest||''),bytes:blob.size,sizeLabel:formatFileSize(blob.size),addedAt:item.version,publishedKey:item.key,publishedVersion:item.version};
 }
 async function importTeachingMaterialsBackup(file){
- if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者ログインが必要です。');return;}
- if(!file)return;
+ if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者ログインが必要です。');return;}if(!file)return;
  try{
   if(file.size>1024*1024*1024)throw new Error('バックアップファイルが大きすぎます（上限1GB）。');
   const pack=JSON.parse(await file.text());
-  if(pack.format!=='tankyu-quest-materials'||Number(pack.version)!==1||!Array.isArray(pack.materials))throw new Error('対応していないバックアップ形式です。');
-  const records=pack.materials.map(decodeTeachingMaterial);
-  if(!confirm('バックアップ '+records.length+'件の授業資料を読み込みます。\n現在この端末にある授業資料は置き換わります。よろしいですか？'))return;
-  const db=await portfolioDB();
-  await new Promise((resolve,reject)=>{
-   const tx=db.transaction(MATERIAL_STORE,'readwrite');const store=tx.objectStore(MATERIAL_STORE);store.clear();
-   records.forEach(r=>store.add(r));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('復元に失敗しました。'));
-  });
-  teachingMaterialsCache=await getTeachingMaterials();render();
-  alert('授業資料 '+records.length+'件を復元しました。必要に応じてGitHub配信用データを書き出してください。');
+  const isV1=pack.format==='tankyu-quest-materials'&&Number(pack.version)===1&&Array.isArray(pack.materials);
+  const isV2=pack.format==='tankyu-quest-backup'&&Number(pack.version)===2&&Array.isArray(pack.materials)&&Array.isArray(pack.gallery);
+  if(!isV1&&!isV2)throw new Error('対応していないバックアップ形式です。');
+  const records=pack.materials.map(decodeTeachingMaterial),galleryRecords=(pack.gallery||[]).map(x=>{const d=decodeTeachingMaterial({...x,name:x.name||x.title,quest:0});return {...d,title:x.title||x.name,quest:x.quest||''};});
+  if(!confirm('バックアップを読み込みます。\n授業資料 '+records.length+'件／みんなの成果 '+galleryRecords.length+'件\n現在の授業資料・公開成果は置き換わります。よろしいですか？'))return;
+  const db=await portfolioDB();await new Promise((resolve,reject)=>{const stores=isV2?[MATERIAL_STORE,GALLERY_STORE]:[MATERIAL_STORE],tx=db.transaction(stores,'readwrite'),ms=tx.objectStore(MATERIAL_STORE);ms.clear();records.forEach(r=>ms.add(r));if(isV2){const gs=tx.objectStore(GALLERY_STORE);gs.clear();galleryRecords.forEach(r=>gs.add(r));}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('復元に失敗しました。'));});
+  teachingMaterialsCache=await getTeachingMaterials();galleryPdfsCache=await getGalleryPdfs();render();alert('バックアップを復元しました。授業資料 '+records.length+'件／みんなの成果 '+galleryRecords.length+'件。');
  }catch(e){console.error(e);alert('バックアップを復元できませんでした。\n'+e.message);}
 }
 async function syncPublishedMaterialsFromGitHub(){
- if(!/^https?:$/.test(location.protocol))return;
+ if(!/^https?:$/.test(location.protocol))return false;
  const url=new URL('./materials.json',location.href);url.searchParams.set('_',String(Date.now()));
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
  try{
-  const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+  const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?AbortSignal.timeout(30000):undefined});
   if(!response.ok)throw new Error('配信データを取得できません（HTTP '+response.status+'）。');
-  const pack=await response.json();
-  if(pack.format!=='tankyu-quest-materials'||Number(pack.version)!==1||!Array.isArray(pack.materials))throw new Error('配信データの形式が正しくありません。');
-  const records=pack.materials.map(decodeTeachingMaterial);
-  const db=await portfolioDB();
-  const current=await getTeachingMaterials();
-  const oldByKey=new Map(current.filter(x=>x.publishedKey).map(x=>[x.publishedKey,x]));
-  const localByName=new Map(current.filter(x=>!x.publishedKey).map(x=>[(Number(x.quest)||0)+'_'+x.name,x]));
-  const keep=new Set(records.map(x=>x.publishedKey));
-  await new Promise((resolve,reject)=>{
-   const tx=db.transaction(MATERIAL_STORE,'readwrite');const store=tx.objectStore(MATERIAL_STORE);
-   for(const record of records){const old=oldByKey.get(record.publishedKey)||localByName.get((Number(record.quest)||0)+'_'+record.name);if(old)record.id=old.id;store.put(record);}
-   for(const old of oldByKey.values())if(!keep.has(old.publishedKey))store.delete(old.id);
-   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('更新データを保存できませんでした。'));
-  });
-  console.info('探究Questの配信教材を更新しました：',records.length,'件');
-  return true;
- }catch(e){console.info('配信教材の更新確認をスキップしました。端末内の保存済み資料を使用します。',e);return false;}
- finally{clearTimeout(timeout);}
+  const pack=await response.json();if(pack.format!=='tankyu-quest-materials'||!Array.isArray(pack.materials))throw new Error('配信データの形式が正しくありません。');
+  const current=await getTeachingMaterials(),oldByKey=new Map(current.filter(x=>x.publishedKey).map(x=>[x.publishedKey,x])),localByName=new Map(current.filter(x=>!x.publishedKey).map(x=>[(Number(x.quest)||0)+'_'+x.name,x]));
+  let records=[];
+  if(Number(pack.version)===1){records=pack.materials.map(decodeTeachingMaterial);}
+  else if(Number(pack.version)===2){for(const item of pack.materials){const old=oldByKey.get(item.key);if(old&&old.publishedVersion===item.version&&old.blob){records.push(old);continue;}records.push(await decodeManifestAsset(item,url,'material'));}}
+  else throw new Error('未対応の配信データ形式です。');
+  const keep=new Set(records.map(x=>x.publishedKey));const db=await portfolioDB();await new Promise((resolve,reject)=>{const tx=db.transaction(MATERIAL_STORE,'readwrite'),store=tx.objectStore(MATERIAL_STORE);for(const record of records){const old=oldByKey.get(record.publishedKey)||localByName.get((Number(record.quest)||0)+'_'+record.name);if(old)record.id=old.id;store.put(record);}for(const old of oldByKey.values())if(!keep.has(old.publishedKey))store.delete(old.id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('更新データを保存できませんでした。'));});
+  teachingMaterialsCache=await getTeachingMaterials();console.info('授業資料を同期しました：',records.length,'件');return true;
+ }catch(e){console.info('授業資料の更新確認をスキップしました。端末内の保存済み資料を使用します。',e);return false;}
+}
+async function syncPublishedGalleryFromGitHub(){
+ if(!/^https?:$/.test(location.protocol))return false;
+ const url=new URL('./gallery.json',location.href);url.searchParams.set('_',String(Date.now()));
+ try{
+  const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?AbortSignal.timeout(30000):undefined});if(!response.ok)throw new Error('みんなの成果データを取得できません（HTTP '+response.status+'）。');
+  const pack=await response.json();if(pack.format!=='tankyu-quest-gallery'||Number(pack.version)!==1||!Array.isArray(pack.items))throw new Error('みんなの成果データの形式が正しくありません。');
+  const current=await getGalleryPdfs(),oldByKey=new Map(current.filter(x=>x.publishedKey).map(x=>[x.publishedKey,x])),local=current.filter(x=>!x.publishedKey);const records=[];
+  for(const item of pack.items){const old=oldByKey.get(item.key);if(old&&old.publishedVersion===item.version&&old.blob){records.push(old);continue;}records.push(await decodeManifestAsset(item,url,'gallery'));}
+  const keep=new Set(records.map(x=>x.publishedKey)),db=await portfolioDB();await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite'),store=tx.objectStore(GALLERY_STORE);for(const record of records){const old=oldByKey.get(record.publishedKey);if(old)record.id=old.id;store.put(record);}for(const old of oldByKey.values())if(!keep.has(old.publishedKey))store.delete(old.id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('成果データを保存できませんでした。'));});
+  galleryPdfsCache=[...local,...records];console.info('みんなの成果を同期しました：',records.length,'件');return true;
+ }catch(e){console.info('みんなの成果の更新確認をスキップしました。端末内の保存済み成果を使用します。',e);return false;}
+}
+async function initializeGalleryPdfs(){
+ const db=await portfolioDB();let legacy=[];try{legacy=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');}catch(e){legacy=[];}
+ if(legacy.length){for(const x of legacy){let blob=null;try{if(x.data&&String(x.data).startsWith('data:')){const parts=x.data.split(','),raw=atob(parts[1]||''),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);blob=new Blob([bytes],{type:'application/pdf'});}}catch(e){}await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite');tx.objectStore(GALLERY_STORE).add({name:x.name||x.title||'成果.pdf',title:x.title||x.name||'成果',quest:x.quest||'',blob,type:'application/pdf',externalUrl:x.url||'',bytes:blob?blob.size:0,sizeLabel:blob?formatFileSize(blob.size):'',addedAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}localStorage.removeItem('tq_gallery_pdfs');}
+ await syncPublishedGalleryFromGitHub();galleryPdfsCache=await getGalleryPdfs();
 }
 async function initializeTeachingMaterials(){
  await importPublishedMaterialsIntoDevice();
@@ -401,16 +442,18 @@ async function renderPortfolioList(){const host=document.getElementById('portfol
 function showLogs(){let a=[];try{a=JSON.parse(localStorage.getItem('tankyuLogs')||'[]')}catch(e){}return a.length?'<h3 style="margin-top:25px">保存した活動記録</h3>'+a.slice().reverse().map(x=>`<div class="record"><b>${x.date}｜${quests[x.quest].title}</b><p><b>取り組み：</b>${esc(x.thought)}<br><b>気づき：</b>${esc(x.discovery)}<br><b>次に取り組むこと：</b>${esc(x.next)}</p></div>`).join(''):'<div class="empty" style="margin-top:16px">まだ活動記録はありません。上の欄から記録を追加できます。</div>'}
 function saveLog(){const x={quest:+document.getElementById('logQuest').value,date:document.getElementById('logDate').value||new Date().toISOString().slice(0,10),thought:document.getElementById('logThought').value,discovery:document.getElementById('logDiscovery').value,next:document.getElementById('logNext').value};if(!x.thought.trim()&&!x.discovery.trim()&&!x.next.trim()){alert('記録内容を入力してください。');return}let a=JSON.parse(localStorage.getItem('tankyuLogs')||'[]');a.push(x);localStorage.setItem('tankyuLogs',JSON.stringify(a));render()}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function gallery(){const a=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');return `<h1 class="page-title">みんなの成果</h1><p class="lead">みんなが作成した探究成果のPDFを閲覧できます。</p><div class="materials-list">${a.length?a.map(x=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(x.title||x.name)}</b><small>${esc(x.quest||'')}</small></div><a class="btn secondary" href="${x.url||x.data}" target="_blank" rel="noopener">PDFを開く</a></div>`).join(''):'<p class="empty">現在、公開されているPDFはありません。</p>'}</div>`}
+function gallery(){const a=galleryPdfsCache||[];return `<h1 class="page-title">みんなの成果</h1><p class="lead">みんなが作成した探究成果のPDFを閲覧できます。</p><div class="materials-list">${a.length?a.map(x=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(x.title||x.name)}</b><small>${esc(x.quest||'')}</small></div>${x.externalUrl?`<a class="btn secondary" href="${esc(x.externalUrl)}" target="_blank" rel="noopener">PDFを開く</a>`:`<button class="btn secondary" onclick="openGalleryPdf(${x.id})">PDFを開く</button>`}</div>`).join(''):'<p class="empty">現在、公開されているPDFはありません。</p>'}</div>`}
+function openGalleryPdf(id){const item=(galleryPdfsCache||[]).find(x=>x.id===Number(id));if(!item)return;if(item.externalUrl){window.open(item.externalUrl,'_blank','noopener');return;}if(item.blob){const url=URL.createObjectURL(item.blob),w=window.open(url,'_blank');if(!w){const a=document.createElement('a');a.href=url;a.download=item.name||'成果.pdf';a.click();}setTimeout(()=>URL.revokeObjectURL(url),120000);}}
 function filterGallery(b){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const f=b.textContent;document.querySelectorAll('.gallery-card').forEach(c=>c.style.display=f==='すべて'||c.dataset.q===f?'':'none')}
 
-function adminPage(){const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。この端末内に一時保存されます。</p><h3>登録済み授業資料の管理・配信</h3><div class="materials-toolbar"><button class="btn secondary" onclick="downloadTeachingMaterialsPackage('materials-backup.json')">Google Drive用バックアップを書き出す</button><button class="btn primary" onclick="downloadTeachingMaterialsPackage('materials.json')">GitHub配信用データを書き出す</button></div><p class="materials-note">①バックアップは共有Google Driveに保管します。②配信用データはGitHubリポジトリ直下の materials.json としてアップロードします。PDFだけの更新なら index.html の再アップロードは不要です。</p><div class="materials-toolbar"><label class="btn secondary" for="materialBackupFile">Driveバックアップから復元</label><input id="materialBackupFile" type="file" accept=".json,application/json" hidden onchange="importTeachingMaterialsBackup(this.files[0]);this.value=''"></div><p class="materials-note">別の管理者・端末へ引き継ぐ場合は、Driveからバックアップをダウンロードしてここから読み込みます。GitHubとDriveへのアップロードは手動です（GAS・APIは使用しません）。</p><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">※現在はこのブラウザ内の仮保存です。Google Drive共有連携は別途実装します。</p>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
+function adminPage(){const admin=sessionStorage.getItem('tq_material_admin')==='1';const configured=localStorage.getItem('tq_material_pin_hash')!==null;return `<h1 class="page-title">管理者画面</h1><p class="lead">授業資料やホーム画面の案内を管理します。</p><section class="materials-panel">${admin?`<div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div><h3>授業資料のアップロード</h3><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。この端末内に一時保存されます。</p><h3>登録済み授業資料の管理</h3><div class="materials-toolbar"><button class="btn secondary" onclick="downloadTeachingMaterialsPackage('materials-backup.json')">Google Drive用バックアップを書き出す</button><button class="btn primary" onclick="downloadTeachingMaterialsPackage('publish.zip')">GitHub配信用セットを書き出す（ZIP）</button></div><p class="materials-note">Driveバックアップには授業資料とみんなの成果を含みます。GitHub配信用ZIPを展開し、materials.json・gallery.json・各PDFをリポジトリ直下へアップロードしてください。ZIP自体はアップロードしません。</p><div class="materials-toolbar"><label class="btn secondary" for="materialBackupFile">Driveバックアップから復元</label><input id="materialBackupFile" type="file" accept=".json,application/json" hidden onchange="importTeachingMaterialsBackup(this.files[0]);this.value=''"></div><p class="materials-note">別の管理者・端末へ引き継ぐ場合は、Driveからバックアップをダウンロードしてここから読み込みます。GitHubとDriveへのアップロードは手動です（GAS・APIは使用しません）。</p><div class="materials-list">${(teachingMaterialsCache||[]).length?(teachingMaterialsCache||[]).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div><hr><h3>次回までのミッション</h3><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button><hr><h3>みんなの成果：PDF登録</h3><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf,.pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">成果物はIndexedDBにファイル単位で保存されます。GitHub配信用ZIPに個別PDFと一覧データを含めて書き出します。</p><div class="materials-list">${(galleryPdfsCache||[]).filter(x=>!x.publishedKey||x.blob).map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.title||d.name)}</b><small>${esc(d.quest||'')} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteGalleryPdf(${d.id})">削除</button></div>`).join('')||'<p class="empty">登録済みの公開成果はありません。</p>'}</div>`:`<div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div>`}</section>`}
 function saveAdminMission(){
  const value=document.getElementById('adminMissionText').value;
  localStorage.setItem('tq_home_mission',value);
  alert('保存しました。ホーム画面に反映されます。');
 }
-function addGalleryPdfs(files){const a=JSON.parse(localStorage.getItem('tq_gallery_pdfs')||'[]');Array.from(files||[]).forEach(f=>{if(f.type!=='application/pdf')return;const r=new FileReader();r.onload=()=>{a.push({name:f.name,title:f.name,quest:'',data:r.result});localStorage.setItem('tq_gallery_pdfs',JSON.stringify(a));render()};r.readAsDataURL(f)})}
+async function addGalleryPdfs(files){if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ登録できます。');return;}const list=Array.from(files||[]).filter(f=>f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'));if(!list.length){alert('PDFファイルを選択してください。');return;}try{const db=await portfolioDB();for(const f of list){await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite');tx.objectStore(GALLERY_STORE).add({name:f.name,title:f.name,quest:'',blob:f,type:'application/pdf',bytes:f.size,sizeLabel:formatFileSize(f.size),addedAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}galleryPdfsCache=await getGalleryPdfs();render();alert(list.length+'件の成果PDFを登録しました。');}catch(e){console.error(e);alert('成果PDFを保存できませんでした。端末の空き容量をご確認ください。');}}
+async function deleteGalleryPdf(id){if(sessionStorage.getItem('tq_material_admin')!=='1'||!confirm('この公開成果を削除しますか？'))return;const db=await portfolioDB();await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite');tx.objectStore(GALLERY_STORE).delete(Number(id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});galleryPdfsCache=await getGalleryPdfs();render();}
 function materials(){const docs=teachingMaterialsCache||[];return `<h1 class="page-title">授業資料ライブラリー</h1><p class="lead">授業で使用する資料を確認できます。</p><section class="materials-panel"><h2>授業資料</h2><div class="materials-list">${docs.length?docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="openTeachingMaterial(${d.id})">開く</button></div>`).join(''):'<p class="empty">授業資料はまだ登録されていません。</p>'}</div></section>`}
 async function materialHash(s){
  const bytes=new TextEncoder().encode(s);
@@ -458,5 +501,5 @@ async function deleteTeachingMaterial(id){
  catch(e){console.error(e);alert('資料を削除できませんでした。');}
 }
 
-function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});initializeTeachingMaterials().then(()=>render()).catch(e=>{console.error('授業資料の初期化に失敗しました',e);render();});
+function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});initializeTeachingMaterials().then(()=>initializeGalleryPdfs()).then(()=>render()).catch(e=>{console.error('教材・成果の初期化に失敗しました',e);render();});
 </script></body></html>
