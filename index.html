@@ -95,6 +95,39 @@ body.is-home .content { width:100%; max-width:none; margin:0; padding:0; }
   .home-hotspot { border-radius:5px; }
 }
 
+
+/* QUEST 01-06: QUEST 07と共通のタブUI */
+.quest-subpage{color:var(--ink,#203136)}
+.quest-subpage .qsub-hero{min-height:205px;border-radius:17px;overflow:hidden;position:relative;background:linear-gradient(112deg,#062f3d 0%,#0c5660 58%,#b9a36a 150%);color:#fff;padding:32px 38px;display:flex;align-items:center;margin-bottom:0}
+.quest-subpage .qsub-hero:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 82% 25%,#ffffff22,transparent 32%),linear-gradient(90deg,#001e2b55,transparent);pointer-events:none}
+.quest-subpage .qsub-hero-copy{position:relative;z-index:1;max-width:760px}
+.quest-subpage .qsub-kicker{font:12px Georgia,serif;letter-spacing:.18em;color:#f2c65a;margin-bottom:14px}
+.quest-subpage .qsub-hero h1{font: bold clamp(27px,3vw,42px) "Yu Mincho",serif;margin:0 0 12px;color:#fff}
+.quest-subpage .qsub-hero p{margin:0;color:#fff;font-size:14px;line-height:1.8}
+.quest-subpage .qsub-pill{display:inline-block;border:1px solid #d9b34d;border-radius:20px;padding:6px 13px;margin-top:15px;color:#f7d77d;font-size:11px}
+.quest-subpage .qsub-tabs{display:flex;gap:8px;margin:17px 0;flex-wrap:wrap}
+.quest-subpage .qsub-tabs button{border:1px solid #d9ded9;background:#fff;color:#506267;border-radius:22px;padding:10px 16px;font-weight:bold;cursor:pointer;font-family:inherit}
+.quest-subpage .qsub-tabs button.active{background:#073246;color:#fff;border-color:#073246}
+.quest-subpage .qsub-panel{display:none}.quest-subpage .qsub-panel.active{display:block}
+.quest-subpage .qsub-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(240px,.8fr);gap:16px;align-items:start}
+.quest-subpage .qsub-card{background:#fff;border:1px solid #e5dccb;border-radius:14px;padding:20px;margin-bottom:14px}
+.quest-subpage .qsub-card h2{font:21px "Yu Mincho",serif;color:#073246;margin:0 0 12px}
+.quest-subpage .qsub-card h3{color:#073246;font-size:15px;margin:16px 0 8px}
+.quest-subpage .qsub-card p{line-height:1.85;font-size:13px;color:#46585c;margin:0 0 8px}
+.quest-subpage .qsub-label{font:11px Georgia,serif;letter-spacing:.14em;color:#a77b19;margin-bottom:7px}
+.quest-subpage .qsub-phase-list{display:grid;gap:9px;margin-top:12px}
+.quest-subpage .qsub-phase{display:grid;grid-template-columns:42px 1fr;gap:12px;align-items:center;border:1px solid #e5dccb;background:#fcfaf5;border-radius:10px;padding:12px}
+.quest-subpage .qsub-phase b{color:#a77b19;font:13px Georgia,serif}
+.quest-subpage .qsub-phase span{font-size:13px;font-weight:bold;line-height:1.55}
+.quest-subpage .qsub-field{display:grid;gap:6px;margin:13px 0}
+.quest-subpage .qsub-field label{font-size:12px;font-weight:bold;color:#43565d}
+.quest-subpage .qsub-field input,.quest-subpage .qsub-field textarea{width:100%;border:1px solid #cbd8d5;border-radius:8px;padding:10px;font:14px "Meiryo UI",Meiryo,sans-serif;background:#fff}
+.quest-subpage .qsub-field textarea{min-height:86px;resize:vertical;line-height:1.6}
+.quest-subpage .qsub-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.quest-subpage .qsub-note{font-size:11px;color:#69797b;line-height:1.7}
+.quest-subpage .qsub-empty{border:1px dashed #cbd8d5;border-radius:12px;padding:24px;text-align:center;color:#69797b;background:#fff;font-size:13px}
+.quest-subpage .qsub-output{white-space:pre-wrap;background:#fcfaf5;border:1px solid #e5dccb;border-radius:10px;padding:16px;font-size:13px;line-height:1.8;color:#26363a}
+@media(max-width:760px){.quest-subpage .qsub-hero{padding:25px 22px;min-height:180px}.quest-subpage .qsub-grid{grid-template-columns:1fr}.quest-subpage .qsub-tabs button{padding:9px 13px;font-size:13px}}
 </style><style>.brand.brand-logo{background:transparent!important;display:flex;align-items:center;justify-content:center;padding:0 4px 18px!important;min-height:145px}.brand-logo-image{display:block;width:100%;max-width:176px;height:142px;object-fit:contain;object-position:center;background:transparent}@media(max-width:700px){.brand.brand-logo{min-height:112px}.brand-logo-image{height:112px;max-width:142px}}</style>
 <style id="materials-admin-style">
 .materials-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
@@ -236,18 +269,92 @@ const markup = `<section class="home-artboard" aria-label="探究 Quest ホー�
 return markup;
 }
 function openQuest(i){activeQuest=i;current='detail';render();window.scrollTo(0,0)}
-function detail(i){
- if(i===6){
-  return `<iframe id="q07EmbeddedFrame" title="QUEST 07 ミニ課題探究" style="display:block;width:100%;height:3000px;border:0;background:transparent"></iframe>${renderQuestMaterials(7)}`;
- }
- const q=quests[i];
- return `<div class="row" style="margin-bottom:15px"><button class="btn secondary" onclick="go('home')">← ホームへ戻る</button><span class="eyebrow" style="color:var(--teal)">QUEST ${String(i+1).padStart(2,'0')} ${q.main?'｜ MAIN QUEST':''}</span></div><section class="quest-detail-head"><div class="eyebrow">QUEST ${String(i+1).padStart(2,'0')} ${q.main?'／ MAIN QUEST':''}</div><h2>${q.title}</h2><div>${q.sub}</div></section><div class="detail-cols"><section class="panel"><h3>このクエストについて</h3><p style="font-size:14px;line-height:1.9">${q.desc}</p><h3 style="margin-top:24px">MISSION｜取り組むこと</h3>${q.steps.map((s,n)=>`<label class="mission"><input type="checkbox"> <span>${n+1}. ${s}</span></label>`).join('')}<h3 style="margin-top:24px">毎時間の活動記録</h3><p class="muted">各授業のフォームから、その時間に考えたこと・気づき・次に取り組むことを提出します。</p><button class="btn" onclick="alert('GoogleフォームのURLは、実際のフォーム作成後に設定します。')">📝 今日の活動をフォームで提出</button></section><aside class="panel"><h3>授業資料・提出</h3><div class="filebox">📄 教員が用意した授業資料（PDF）<br><span class="muted">資料リンクは運用開始前に設定します。</span></div><div style="height:12px"></div><div class="filebox">📝 毎時間の活動記録フォーム<br><span class="muted">学校Googleアカウントで提出する想定です。</span></div>${q.deliver?`<h3 style="margin-top:22px">最終成果物</h3><p style="font-size:13px;line-height:1.8">${q.deliver}</p>`:''}<h3 style="margin-top:22px">ポートフォリオに残す</h3><p class="muted">毎時間の活動記録に加え、活動の振り返りや成果物を記録します。</p><button class="btn secondary" onclick="go('portfolio')">ポートフォリオを見る</button></aside></div>${renderQuestMaterials(i+1)}`;
+const questTabConfig={
+ 1:['overview','materials','memo','submission'],
+ 2:['overview','materials','record','memo','deliverables','submission'],
+ 3:['overview','lecture','reflection'],
+ 4:['overview','materials','record','memo','deliverables','submission'],
+ 5:['overview','materials','record','memo','deliverables','submission'],
+ 6:['overview','lecture','reflection']
+};
+const questTabLabels={overview:'概要',materials:'授業資料',lecture:'講義資料',record:'記録',memo:'メモ',reflection:'感想',deliverables:'成果物',submission:'提出BOX'};
+const questFormUrls={3:'',4:'',6:''}; // 実際のGoogleフォームURLが共有された後に設定
+function setQuestTab(tab){
+ const root=document.querySelector('.quest-subpage');if(!root)return;
+ root.querySelectorAll('.qsub-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.qtab===tab));
+ root.querySelectorAll('.qsub-panel').forEach(p=>p.classList.toggle('active',p.dataset.qpanel===tab));
+ try{localStorage.setItem('tq_q'+(activeQuest+1)+'_active_tab',tab);}catch(e){}
 }
-function renderQuestMaterials(questId){
+function qsubField(label,key,placeholder='',type='textarea'){
+ const id='qsub_'+key;const saved=localStorage.getItem('tq_q'+(activeQuest+1)+'_'+key)||'';
+ return `<div class="qsub-field"><label for="${id}">${label}</label>${type==='input'?`<input id="${id}" value="${esc(saved)}" placeholder="${esc(placeholder)}" oninput="saveQuestField('${key}',this.value)">`:`<textarea id="${id}" placeholder="${esc(placeholder)}" oninput="saveQuestField('${key}',this.value)">${esc(saved)}</textarea>`}</div>`;
+}
+function saveQuestField(key,value){localStorage.setItem('tq_q'+(activeQuest+1)+'_'+key,value);const panel=document.querySelector('[data-qpanel="deliverables"]');if(panel)panel.innerHTML=qsubDeliverable();}
+function qsubMemo(){
+ const n=activeQuest+1;const memo=localStorage.getItem(`tq_q${n}_memo`)||'';
+ const voice=localStorage.getItem(`tq_q${n}_voiceMemo`)||'';
+ return `<div class="qsub-grid"><section class="qsub-card"><div class="qsub-label">FIELD NOTES</div><h2>メモ</h2><p>活動中に気づいたことや、残しておきたいことを自由に記録します。</p><div class="qsub-field"><label>メモ</label><textarea oninput="localStorage.setItem('tq_q${n}_memo',this.value)" placeholder="自由にメモを入力">${esc(memo)}</textarea></div><div class="qsub-actions"><button class="btn gold" onclick="alert('メモを保存しました。')">保存</button></div></section>${n===2?`<section class="qsub-card"><div class="qsub-label">VOICE MEMO</div><h2>ボイスメモ文字起こし</h2><p>端末のボイスメモ等で文字起こしした内容を貼り付けて保存できます。</p><div class="qsub-field"><label>文字起こし内容</label><textarea style="min-height:220px" oninput="localStorage.setItem('tq_q${n}_voiceMemo',this.value)" placeholder="文字起こしした文章を貼り付けてください">${esc(voice)}</textarea></div><p class="qsub-note">※この欄は文字起こしテキストの保存欄です。録音・自動文字起こし機能そのものは含みません。</p></section>`:''}</div>`;
+}
+function qsubRecord(){
+ if(activeQuest===1){return `<div class="qsub-grid"><section class="qsub-card"><div class="qsub-label">INTERVIEW RECORD</div><h2>インタビューの記録</h2>${qsubField('インタビューする人','interviewee','例：地域で働く方','input')}${qsubField('サブタイトル','interviewSubtitle','インタビューのテーマ','input')}${qsubField('インタビュー内容（質問項目）','interviewQuestions','質問したこと・相手の回答を入力')}${qsubField('インタビューまとめ','interviewSummary','話を聞いて分かったことをまとめる')}${qsubField('感想','interviewReflection','インタビューを通して感じたこと')}</section><aside class="qsub-card"><h3>記録について</h3><p>入力した内容はこの端末のブラウザに自動保存されます。あとから編集できます。</p><p class="qsub-note">記録をもとに成果物タブで内容を確認できます。</p></aside></div>`;}
+ if(activeQuest===3){return `<div class="qsub-grid"><section class="qsub-card"><div class="qsub-label">OPEN CAMPUS RECORD</div><h2>オープンキャンパスの記録</h2>${qsubField('大学・専門学校名','ocSchool','学校名を入力','input')}${qsubField('オープンキャンパス日時','ocDate','日時・開催回など','input')}${qsubField('基本情報','ocBasic','学部・学科、所在地、学べる内容など')}${qsubField('私が見つけたココの魅力Top3','ocTop3','魅力を3つ挙げてください')}${qsubField('感想','ocReflection','参加して感じたこと・考えたこと')}</section><aside class="qsub-card"><h3>記録について</h3><p>入力した内容はこの端末のブラウザに自動保存されます。成果物タブに反映されます。</p></aside></div>`;}
+ return `<div class="qsub-empty">このQUESTの記録欄は今後設定します。</div>`;
+}
+function qsubDeliverable(){
+ const n=activeQuest+1;
+ if(n===4){
+  const fields=[['大学・専門学校名','ocSchool'],['オープンキャンパス日時','ocDate'],['基本情報','ocBasic'],['私が見つけたココの魅力Top3','ocTop3'],['感想','ocReflection']];
+  const text='オープンキャンパス報告書\n\n'+fields.map(([label,key])=>label+'\n'+(localStorage.getItem(`tq_q${n}_${key}`)||'未入力')).join('\n\n');
+  return `<section class="qsub-card"><div class="qsub-label">DOCUMENT OUTPUT</div><h2>オープンキャンパス報告書</h2><p>「記録」で入力した内容を、Googleドキュメントに貼り付けられる形式でまとめます。</p><pre class="qsub-output">${esc(text)}</pre><div class="qsub-actions"><button class="btn gold" onclick="copyQuestDeliverable()">Googleドキュメント用にコピー</button></div></section>`;
+ }
+ if(n===2){
+  const fields=[['インタビューする人','interviewee'],['サブタイトル','interviewSubtitle'],['インタビュー内容（質問項目）','interviewQuestions'],['インタビューまとめ','interviewSummary'],['感想','interviewReflection']];
+  const text='インタビュー成果物\n\n'+fields.map(([label,key])=>label+'\n'+(localStorage.getItem(`tq_q${n}_${key}`)||'未入力')).join('\n\n');
+  return `<section class="qsub-card"><div class="qsub-label">INTERVIEW OUTPUT</div><h2>インタビュー成果物</h2><p>記録した内容をまとめてコピーできます。</p><pre class="qsub-output">${esc(text)}</pre><div class="qsub-actions"><button class="btn gold" onclick="copyQuestDeliverable()">成果物をコピー</button></div></section>`;
+ }
+ return `<div class="qsub-empty">成果物の形式は今後設定します。</div>`;
+}
+function copyQuestDeliverable(){
+ const n=activeQuest+1;let fields=n===4?[['大学・専門学校名','ocSchool'],['オープンキャンパス日時','ocDate'],['基本情報','ocBasic'],['私が見つけたココの魅力Top3','ocTop3'],['感想','ocReflection']]:[['インタビューする人','interviewee'],['サブタイトル','interviewSubtitle'],['インタビュー内容（質問項目）','interviewQuestions'],['インタビューまとめ','interviewSummary'],['感想','interviewReflection']];
+ const title=n===4?'オープンキャンパス報告書':'インタビュー成果物';const text=title+'\n\n'+fields.map(([label,key])=>label+'\n'+(localStorage.getItem(`tq_q${n}_${key}`)||'')).join('\n\n');
+ if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>alert('コピーしました。Googleドキュメントに貼り付けてください。')).catch(()=>alert('コピーできませんでした。'));}else{alert('このブラウザではコピー機能を利用できません。');}
+}
+function qsubReflection(){
+ const n=activeQuest+1;const val=localStorage.getItem(`tq_q${n}_reflection`)||'';
+ return `<div class="qsub-grid"><section class="qsub-card"><div class="qsub-label">REFLECTION</div><h2>感想</h2><p>講義を聞いて印象に残ったことや、考えたことを入力してください。</p><div class="qsub-field"><label>感想</label><textarea oninput="localStorage.setItem('tq_q${n}_reflection',this.value)" placeholder="感想を入力してください">${esc(val)}</textarea></div><div class="qsub-actions"><button class="btn gold" onclick="openQuestForm(${n})">Googleフォームを開く ↗</button></div><p class="qsub-note">GoogleフォームのURLは未設定です。URLをご提供いただいた後に接続します。感想欄の入力内容はこの端末に保存されます。</p></section></div>`;
+}
+function openQuestForm(n){const url=questFormUrls[n];if(!url){alert('このGoogleフォームはまだ接続されていません。先生からURLが共有された後に設定します。');return;}window.open(url,'_blank','noopener,noreferrer');}
+function qsubSubmission(){
+ const n=activeQuest+1;
+ if(n===4)return `<section class="qsub-card"><div class="qsub-label">SUBMISSION BOX</div><h2>オープンキャンパス報告書の提出</h2><p>「成果物」で報告書の内容を確認し、Googleドキュメント等で整えてPDFに変換してください。そのPDFをGoogleフォームから提出します。</p><div class="qsub-actions"><button class="btn gold" onclick="openQuestForm(4)">報告書PDF 提出フォームを開く ↗</button></div><p class="qsub-note">GoogleフォームのURLは未設定です。実際のフォームURLを設定後に利用できます。</p></section>`;
+ return `<section class="qsub-card"><div class="qsub-label">SUBMISSION BOX</div><h2>提出BOX</h2><div class="qsub-empty">提出方法・提出先は今後設定します。</div></section>`;
+}
+function renderQuestTabs(i){
+ const n=i+1,keys=questTabConfig[n]||['overview','materials'];
+ const saved=localStorage.getItem(`tq_q${n}_active_tab`);const active=keys.includes(saved)?saved:keys[0];
+ const tabs=keys.map(k=>`<button type="button" data-qtab="${k}" class="${k===active?'active':''}" onclick="setQuestTab('${k}')">${questTabLabels[k]}</button>`).join('');
+ const panels=keys.map(k=>{
+  let body='';
+  if(k==='overview')body=`<div class="qsub-grid"><article class="qsub-card"><div class="qsub-label">QUEST ${String(n).padStart(2,'0')} / OVERVIEW</div><h2>${esc(quests[i].title)}の概要</h2><p>${esc(quests[i].desc)}</p><h3>取り組むこと</h3><div class="qsub-phase-list">${quests[i].steps.map((x,j)=>`<div class="qsub-phase"><b>${String(j+1).padStart(2,'0')}</b><span>${esc(x)}</span></div>`).join('')}</div></article><aside class="qsub-card"><div class="qsub-label">QUEST GUIDE</div><h3>このQUESTについて</h3><p>${esc(quests[i].sub)}</p><p class="qsub-note">各タブから資料の確認、記録、メモ、成果物の作成を行えます。</p></aside></div>`;
+  else if(k==='materials'||k==='lecture')body=renderQuestMaterials(n,k==='lecture'?'講義資料':'授業資料');
+  else if(k==='memo')body=qsubMemo();
+  else if(k==='record')body=qsubRecord();
+  else if(k==='deliverables')body=qsubDeliverable();
+  else if(k==='reflection')body=qsubReflection();
+  else if(k==='submission')body=qsubSubmission();
+  return `<section class="qsub-panel ${k===active?'active':''}" data-qpanel="${k}">${body}</section>`;
+ }).join('');
+ return `<div class="quest-subpage"><div class="row" style="margin-bottom:15px"><button class="btn secondary" onclick="go('home')">← ホームへ戻る</button><span class="eyebrow" style="color:var(--teal)">QUEST ${String(n).padStart(2,'0')} ${quests[i].main?'｜ MAIN QUEST':''}</span></div><section class="qsub-hero"><div class="qsub-hero-copy"><div class="qsub-kicker">QUEST ${String(n).padStart(2,'0')} ／ ${quests[i].main?'MAIN QUEST':'PROJECT QUEST'}</div><h1>${esc(quests[i].title)}</h1><p>${esc(quests[i].sub)}</p><span class="qsub-pill">探究を進める・学びを深める</span></div></section><div class="qsub-tabs">${tabs}</div>${panels}</div>`;
+}
+function detail(i){
+ if(i===6){return `<iframe id="q07EmbeddedFrame" title="QUEST 07 ミニ課題探究" style="display:block;width:100%;height:3000px;border:0;background:transparent"></iframe>${renderQuestMaterials(7)}`;}
+ return renderQuestTabs(i);
+}
+function renderQuestMaterials(questId,headingLabel='授業資料'){
  const admin=sessionStorage.getItem('tq_material_admin')==='1';
  const docs=(teachingMaterialsCache||[]).filter(d=>d.quest===questId);
  return `<section class="panel quest-materials-panel" style="margin-top:20px">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">📚 QUEST ${String(questId).padStart(2,'0')} 授業資料</h3>${admin?'<span class="admin-badge">管理者モード</span>':''}</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">📚 QUEST ${String(questId).padStart(2,'0')} ${headingLabel}</h3>${admin?'<span class="admin-badge">管理者モード</span>':''}</div>
   <p class="muted" style="font-size:13px">このクエストに関連する授業資料です。</p>
   ${admin?`<div class="materials-toolbar"><label class="btn primary" for="questFiles${questId}">＋ 資料をアップロード</label><input id="questFiles${questId}" type="file" multiple style="display:none" onchange="addTeachingMaterials(this.files,${questId})"></div>`:''}
   <div class="materials-list">${docs.length?docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="openTeachingMaterial(${d.id})">ダウンロード</button>${admin?`<button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button>`:''}</div>`).join(''):'<p class="materials-note">このクエストに登録された資料はありません。</p>'}</div>
