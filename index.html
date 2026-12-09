@@ -709,5 +709,5 @@ async function deleteTeachingMaterial(id){
  catch(e){console.error(e);alert('資料を削除できませんでした。');}
 }
 
-function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});loadPublishedQuestSchedules().then(()=>initializeTeachingMaterials()).then(()=>initializeGalleryPdfs()).then(()=>render()).then(()=>renderAllQuestCalendars()).catch(e=>{console.error('教材・成果・活動日程の初期化に失敗しました',e);render();});
+function go(p){current=p;render();window.scrollTo(0,0)}document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});try{render();}catch(e){console.error('初期画面の描画に失敗しました',e);}loadPublishedQuestSchedules().then(()=>initializeTeachingMaterials()).then(()=>initializeGalleryPdfs()).then(()=>render()).then(()=>renderAllQuestCalendars()).catch(e=>{console.error('教材・成果・活動日程の初期化に失敗しました',e);render();});
 </script></body></html>
