@@ -633,17 +633,17 @@ async function importQuestScheduleJSON(file){if(sessionStorage.getItem('tq_mater
 
 function adminPage(){
  const admin=sessionStorage.getItem('tq_material_admin')==='1';
- const configured=localStorage.getItem('tq_material_pin_hash')!==null;
- if(!admin)return `<h1 class="page-title">管理者画面</h1><p class="lead">管理者ログイン</p><section class="materials-panel"><div class="admin-lock">${configured?`<label>管理者パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button>`:`<b>初回の管理者パスワード設定</b><label>パスワード（6文字以上）</label><input id="materialPin" type="password" class="input" autocomplete="new-password"><button class="btn primary" onclick="materialAdminSetup()">設定してログイン</button>`}<p id="materialAuthMsg" class="materials-note"></p></div></section>`;
+ if(!admin)return `<h1 class="page-title">管理者画面</h1><p class="lead">管理者ログイン</p><section class="materials-panel"><div class="admin-lock"><label>管理者共通パスワード</label><input id="materialPin" type="password" class="input" autocomplete="current-password"><button class="btn primary" onclick="materialAdminLogin()">ログイン</button><p id="materialAuthMsg" class="materials-note"></p></div></section>`;
  const docs=teachingMaterialsCache||[],gallery=(galleryPdfsCache||[]).filter(x=>!x.publishedKey||x.blob);
- const tabs=[['mission','次回までのミッション'],['materials','授業資料'],['schedule','活動日設定'],['gallery','みんなの成果'],['backup','バックアップ']];
+ const tabs=[['mission','次回までのミッション'],['materials','授業資料'],['schedule','活動日設定'],['gallery','みんなの成果'],['backup','バックアップ'],['security','管理パスワード']];
  const tabbar=`<nav class="admin-tabs">${tabs.map((t,i)=>`<button type="button" class="${i===0?'active':''}" data-admin-tab="${t[0]}" onclick="switchAdminTab('${t[0]}')">${t[1]}</button>`).join('')}</nav>`;
  const mission=`<section class="admin-tab-panel active" data-admin-panel="mission"><h2>次回までのミッション</h2><p class="materials-note">ホーム画面に表示する次回までの課題を編集します。</p><textarea id="adminMissionText" class="input" style="width:100%;min-height:110px">${esc(localStorage.getItem('tq_home_mission')??DEFAULT_HOME_MISSION)}</textarea><button class="btn primary" onclick="saveAdminMission()">ミッションを保存</button></section>`;
  const materials=`<section class="admin-tab-panel" data-admin-panel="materials"><h2>授業資料</h2><div class="materials-toolbar"><select id="materialQuest" class="input"><option value="0">共通資料</option>${quests.map((q,i)=>`<option value="${i+1}">QUEST ${String(i+1).padStart(2,'0')}｜${q.title}</option>`).join('')}</select><label class="btn secondary" for="materialFiles">＋ 授業資料を選択</label><input id="materialFiles" type="file" multiple hidden onchange="addTeachingMaterials(this.files)"></div><p class="materials-note">登録した資料は各QUESTと授業資料ライブラリーに表示されます。この端末内に一時保存されます。</p><h3>登録済み授業資料の管理</h3><p class="materials-note">↑ ↓ ボタンで表示順を変更できます。</p><div class="materials-list">${docs.length?docs.map((d,i,arr)=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><div class="material-order-controls"><button class="btn secondary" title="上へ" onclick="moveTeachingMaterial(${d.id},-1)" ${i===0?'disabled':''}>↑</button><button class="btn secondary" title="下へ" onclick="moveTeachingMaterial(${d.id},1)" ${i===arr.length-1?'disabled':''}>↓</button></div><button class="btn danger" onclick="deleteTeachingMaterial(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの授業資料はありません。</p>'}</div></section>`;
  const schedule=`<section class="admin-tab-panel" data-admin-panel="schedule"><h2>活動日設定</h2><p class="materials-note">QUEST 01～07の活動日・内容を設定します。保存後、JSONを書き出してGitHubリポジトリ直下へアップロードしてください。</p><div id="questScheduleAdminEditor" class="admin-schedule-grid"></div><div class="admin-schedule-actions"><button class="btn secondary" onclick="saveQuestSchedules()">この端末に保存</button><button class="btn primary" onclick="downloadQuestScheduleJSON()">GitHub配信用JSONを書き出す</button><label class="btn secondary" for="questScheduleImport">JSONを読み込む</label><input id="questScheduleImport" type="file" accept=".json,application/json" hidden onchange="importQuestScheduleJSON(this.files[0]);this.value='' "></div><p class="materials-note">生徒側は起動時に最新JSONを取得します。取得できない場合は端末内の前回データを使用します。</p></section>`;
  const galleryTab=`<section class="admin-tab-panel" data-admin-panel="gallery"><h2>みんなの成果</h2><label class="btn secondary" for="galleryPdfFiles">公開するPDFを選択</label><input id="galleryPdfFiles" type="file" accept="application/pdf,.pdf" multiple hidden onchange="addGalleryPdfs(this.files)"><p class="materials-note">成果物はIndexedDBにファイル単位で保存されます。GitHub配信用ZIPに個別PDFと一覧データを含めて書き出します。</p><div class="materials-list">${gallery.length?gallery.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.title||d.name)}</b><small>${esc(d.quest||'')} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn danger" onclick="deleteGalleryPdf(${d.id})">削除</button></div>`).join(''):'<p class="empty">登録済みの公開成果はありません。</p>'}</div></section>`;
  const backup=`<section class="admin-tab-panel" data-admin-panel="backup"><h2>バックアップ</h2><p class="materials-note">Google Drive保管用のバックアップとGitHub配信用データを書き出します。</p><div class="materials-toolbar"><button class="btn secondary" onclick="downloadTeachingMaterialsPackage('materials-backup.json')">Google Drive用バックアップを書き出す</button><button class="btn primary" onclick="downloadTeachingMaterialsPackage('publish.zip')">GitHub配信用セットを書き出す（ZIP）</button></div><p class="materials-note">Driveバックアップには授業資料とみんなの成果を含みます。GitHub配信用ZIPを展開し、materials.json・gallery.json・各PDFをリポジトリ直下へアップロードしてください。</p><div class="materials-toolbar"><label class="btn secondary" for="materialBackupFile">Driveバックアップから復元</label><input id="materialBackupFile" type="file" accept=".json,application/json" hidden onchange="importTeachingMaterialsBackup(this.files[0]);this.value=''"></div><p class="materials-note">別の管理者・端末へ引き継ぐ場合は、Driveからバックアップをダウンロードしてここから読み込みます。GitHubとDriveへのアップロードは手動です（GAS・APIは使用しません）。</p></section>`;
- return `<h1 class="page-title">管理者画面</h1><p class="lead">探究 Quest の教材・活動日・成果を管理します。</p><section class="materials-panel"><div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div>${tabbar}${mission}${materials}${schedule}${galleryTab}${backup}</section>`;
+ const security=`<section class="admin-tab-panel" data-admin-panel="security"><h2>管理パスワード変更</h2><p class="materials-note">管理者共通パスワードを変更します。変更後に書き出される admin-auth.json をGitHubリポジトリ直下へアップロードすると、全端末に反映されます。</p><div class="qsub-field"><label>現在のパスワード</label><input id="adminCurrentPin" type="password" class="input" autocomplete="current-password"></div><div class="qsub-field"><label>新しいパスワード（6文字以上）</label><input id="adminNewPin" type="password" class="input" autocomplete="new-password"></div><div class="qsub-field"><label>新しいパスワード（確認）</label><input id="adminConfirmPin" type="password" class="input" autocomplete="new-password"></div><button class="btn primary" onclick="changeAdminPassword()">新しいパスワードを書き出す</button><p id="adminPasswordMsg" class="materials-note" aria-live="polite"></p></section>`;
+ return `<h1 class="page-title">管理者画面</h1><p class="lead">探究 Quest の教材・活動日・成果を管理します。</p><section class="materials-panel"><div class="materials-toolbar"><span class="admin-badge">管理者ログイン中</span><button class="btn secondary" onclick="materialAdminLogout()">ログアウト</button></div>${tabbar}${mission}${materials}${schedule}${galleryTab}${backup}${security}</section>`;
 }
 function switchAdminTab(name){document.querySelectorAll('.admin-tabs [data-admin-tab]').forEach(b=>b.classList.toggle('active',b.dataset.adminTab===name));document.querySelectorAll('.admin-tab-panel').forEach(p=>p.classList.toggle('active',p.dataset.adminPanel===name));if(name==='schedule')renderScheduleAdminEditor();}
 
@@ -655,23 +655,57 @@ function saveAdminMission(){
 async function addGalleryPdfs(files){if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ登録できます。');return;}const list=Array.from(files||[]).filter(f=>f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'));if(!list.length){alert('PDFファイルを選択してください。');return;}try{const db=await portfolioDB();for(const f of list){await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite');tx.objectStore(GALLERY_STORE).add({name:f.name,title:f.name,quest:'',blob:f,type:'application/pdf',bytes:f.size,sizeLabel:formatFileSize(f.size),addedAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}galleryPdfsCache=await getGalleryPdfs();render();alert(list.length+'件の成果PDFを登録しました。');}catch(e){console.error(e);alert('成果PDFを保存できませんでした。端末の空き容量をご確認ください。');}}
 async function deleteGalleryPdf(id){if(sessionStorage.getItem('tq_material_admin')!=='1'||!confirm('この公開成果を削除しますか？'))return;const db=await portfolioDB();await new Promise((resolve,reject)=>{const tx=db.transaction(GALLERY_STORE,'readwrite');tx.objectStore(GALLERY_STORE).delete(Number(id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});galleryPdfsCache=await getGalleryPdfs();render();}
 function materials(){const docs=teachingMaterialsCache||[];return `<h1 class="page-title">授業資料ライブラリー</h1><p class="lead">授業で使用する資料を確認できます。</p><section class="materials-panel"><h2>授業資料</h2><div class="materials-list">${docs.length?docs.map(d=>`<div class="material-row"><div class="fileicon">📄</div><div class="filemeta"><b>${esc(d.name)}</b><small>${d.quest===0?'共通資料':`QUEST ${String(d.quest).padStart(2,'0')}`} ・ ${esc(d.sizeLabel||'')}</small></div><button class="btn secondary" onclick="openTeachingMaterial(${d.id})">開く</button></div>`).join(''):'<p class="empty">授業資料はまだ登録されていません。</p>'}</div></section>`}
-async function materialHash(s){
- const bytes=new TextEncoder().encode(s);
+async function loadSharedAdminAuth(){
+ try{
+  const response=await fetch('./admin-auth.json?ts='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('admin-auth.jsonを取得できません。');
+  const data=await response.json();
+  if(data.version!==1||!data.salt||!data.hash)throw new Error('管理者認証ファイルの形式が正しくありません。');
+  window.tqSharedAdminAuth=data;
+  return data;
+ }catch(e){throw new Error('共通パスワード設定ファイルを読み込めません。GitHubリポジトリ直下に admin-auth.json があるか確認してください。');}
+}
+async function hashSharedAdminPassword(pin,salt){
+ const bytes=new TextEncoder().encode(String(salt)+':'+String(pin));
  const digest=await crypto.subtle.digest('SHA-256',bytes);
  return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
-async function materialAdminSetup(){
- const pin=document.getElementById('materialPin')?.value||'';
- const msg=document.getElementById('materialAuthMsg');
- if(pin.length<6){if(msg)msg.textContent='6文字以上で設定してください。';return;}
- localStorage.setItem('tq_material_pin_hash',await materialHash(pin));
- sessionStorage.setItem('tq_material_admin','1');render();
+function downloadAdminAuthConfig(config){
+ const blob=new Blob([JSON.stringify(config,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);const a=document.createElement('a');
+ a.href=url;a.download='admin-auth.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function changeAdminPassword(){
+ if(sessionStorage.getItem('tq_material_admin')!=='1'){alert('管理者のみ操作できます。');return;}
+ const current=document.getElementById('adminCurrentPin')?.value||'';
+ const next=document.getElementById('adminNewPin')?.value||'';
+ const confirmPin=document.getElementById('adminConfirmPin')?.value||'';
+ const msg=document.getElementById('adminPasswordMsg');
+ const say=t=>{if(msg)msg.textContent=t;};
+ if(!current||!next||!confirmPin){say('すべての欄を入力してください。');return;}
+ if(next.length<6){say('新しいパスワードは6文字以上にしてください。');return;}
+ if(next!==confirmPin){say('新しいパスワードと確認用パスワードが一致しません。');return;}
+ try{
+  const auth=await loadSharedAdminAuth();
+  if(await hashSharedAdminPassword(current,auth.salt)!==auth.hash){say('現在のパスワードが違います。');return;}
+  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,'0')).join('');
+  const config={version:1,updatedAt:new Date().toISOString(),salt,hash:await hashSharedAdminPassword(next,salt)};
+  downloadAdminAuthConfig(config);
+  window.tqSharedAdminAuth=config;
+  document.getElementById('adminCurrentPin').value='';
+  document.getElementById('adminNewPin').value='';
+  document.getElementById('adminConfirmPin').value='';
+  say('新しい admin-auth.json を書き出しました。GitHubリポジトリ直下の同名ファイルを上書きしてください。アップロード後、全端末に新しいパスワードが反映されます。');
+ }catch(e){say(e.message||'パスワードを変更できませんでした。');}
 }
 async function materialAdminLogin(){
  const pin=document.getElementById('materialPin')?.value||'';
  const msg=document.getElementById('materialAuthMsg');
- if(await materialHash(pin)===localStorage.getItem('tq_material_pin_hash')){sessionStorage.setItem('tq_material_admin','1');render();}
- else if(msg)msg.textContent='パスワードが違います。';
+ try{
+  const auth=await loadSharedAdminAuth();
+  if(await hashSharedAdminPassword(pin,auth.salt)===auth.hash){sessionStorage.setItem('tq_material_admin','1');render();}
+  else if(msg)msg.textContent='パスワードが違います。';
+ }catch(e){if(msg)msg.textContent=e.message||'認証設定を読み込めません。';}
 }
 function materialAdminLogout(){sessionStorage.removeItem('tq_material_admin');render();}
 function formatFileSize(n){return n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;}
