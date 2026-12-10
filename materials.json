@@ -1,21 +1,13 @@
 {
   "format": "tankyu-quest-materials",
   "version": 2,
-  "generatedAt": "2026-12-05T07:57:42.499Z",
+  "generatedAt": "2026-12-10T05:38:44.713Z",
   "materials": [
-    {
-      "key": "q7_ed0c4569b217edb9",
-      "name": "7-1_ミニ課題探究（概要説明）.pdf",
-      "quest": 7,
-      "version": "ed0c4569b217edb94e3b392f81a4b43ec3cdb13f2cb15d3a6da0d67d2a2d0dc2",
-      "mime": "application/pdf",
-      "size": 9273184,
-      "url": "material_ed0c4569b217edb94e3b392f.pdf"
-    },
     {
       "key": "q0_be2e49bff5c366f6",
       "name": "0-1_探究概要.pdf",
       "quest": 0,
+      "sortOrder": 2,
       "version": "be2e49bff5c366f6926a9c51d0e59d4165c93ef890a37428211b37f398b3747d",
       "mime": "application/pdf",
       "size": 1232700,
@@ -25,6 +17,7 @@
       "key": "q1_66ee20b030517cf3",
       "name": "1-1_私の好きなもの（概要説明）.pdf",
       "quest": 1,
+      "sortOrder": 3,
       "version": "66ee20b030517cf3d63fb80d3b7474ac3c5ae1159a1a7971e92383b761b7844e",
       "mime": "application/pdf",
       "size": 1294132,
@@ -34,6 +27,7 @@
       "key": "q1_c63ddf8e2e8c1506",
       "name": "1-2_私の好きなもの（発表会）.pdf",
       "quest": 1,
+      "sortOrder": 4,
       "version": "c63ddf8e2e8c1506bf2920bc6b41e148b7107b9a6e3481416dc65588e39a80f2",
       "mime": "application/pdf",
       "size": 1532581,
@@ -43,10 +37,41 @@
       "key": "q2_43e7a48e8b7b87c4",
       "name": "3-1_Let's interview!（概要説明）.pdf",
       "quest": 2,
+      "sortOrder": 5,
       "version": "43e7a48e8b7b87c44fba588063819dea8203cd5a53c65c31de8d1ef6134fd016",
       "mime": "application/pdf",
       "size": 6580492,
       "url": "material_43e7a48e8b7b87c44fba5880.pdf"
+    },
+    {
+      "key": "q7_ed0c4569b217edb9",
+      "name": "7-1_ミニ課題探究（概要説明）.pdf",
+      "quest": 7,
+      "sortOrder": 6,
+      "version": "ed0c4569b217edb94e3b392f81a4b43ec3cdb13f2cb15d3a6da0d67d2a2d0dc2",
+      "mime": "application/pdf",
+      "size": 9273184,
+      "url": "material_ed0c4569b217edb94e3b392f.pdf"
+    },
+    {
+      "key": "q7_f35f82769dc21cd0",
+      "name": "7-2_Let's interview!（実施上の注意【方法】）.pdf",
+      "quest": 7,
+      "sortOrder": 7,
+      "version": "f35f82769dc21cd032938a5d124543dff04c2b840599900923fdef37b88ecaf6",
+      "mime": "application/pdf",
+      "size": 8829872,
+      "url": "material_f35f82769dc21cd032938a5d.pdf"
+    },
+    {
+      "key": "q3_215aeef889385fc2",
+      "name": "1-3_あなたの知らない薬の世界（講演会資料）.pdf",
+      "quest": 3,
+      "sortOrder": 8,
+      "version": "215aeef889385fc2e1730ce087045784cf342c2ab93cb9edef599f9e519acf3b",
+      "mime": "application/pdf",
+      "size": 6413419,
+      "url": "material_215aeef889385fc2e1730ce0.pdf"
     }
   ]
 }

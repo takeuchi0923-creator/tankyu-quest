@@ -1,0 +1,9 @@
+探究 Quest 配信用ファイル
+
+1. このZIPをPCで展開します。
+2. materials.json、gallery.json、material_*.pdf、gallery_*.pdf をGitHubリポジトリ直下へアップロードします。
+3. ZIPファイル自体はGitHubへアップロードしません。
+4. PDFは1ファイルずつ独立しています。GitHubブラウザ画面の上限は1ファイル25MBです。25MBを超えるPDFはGitHub Desktop等のGitクライアントで登録してください（100MB以上は通常のGitでも登録できません）。
+5. index.html は通常、教材・成果の更新だけなら変更不要です。
+
+このZIPは配信用セットです。Google Drive用バックアップとは別に保管してください。
