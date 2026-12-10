@@ -1,0 +1,19 @@
+{
+  "format": "tankyu-quest-lesson-pages",
+  "version": 1,
+  "generatedAt": "2026-12-10T03:36:49.093Z",
+  "lessons": [
+    {
+      "id": "q7_s2",
+      "quest": 7,
+      "session": 2,
+      "sessionName": "各自作業②",
+      "title": "冬休みの計画を立てよう！",
+      "body": "ここまでの進捗状況と、冬休みの計画をGoogleFormsにまとめて提出しよう。",
+      "url": "https://docs.google.com/forms/d/e/1FAIpQLSfgL50jJraKFyfAFa9TXjpM3z59LBeBBZ6b2Tea6vHH0KMYnQ/viewform?usp=header",
+      "urlLabel": "Google Formsを開く",
+      "assets": [],
+      "updatedAt": "2026-12-10T03:36:25.473Z"
+    }
+  ]
+}
